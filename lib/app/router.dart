@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/auth/presentation/screens/phone_entry_screen.dart';
 import '../features/auth/presentation/screens/otp_verify_screen.dart';
 import '../features/auth/presentation/screens/register_screen.dart';
 import '../features/home/presentation/screens/main_shell.dart';
-import '../features/stores/presentation/screens/stores_screen.dart';
 import '../features/stores/presentation/screens/store_detail_screen.dart';
-import '../features/tickets/presentation/screens/tickets_screen.dart';
-import '../features/home/presentation/screens/home_screen.dart';
 import '../features/games/presentation/screens/game_lobby_screen.dart';
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     routes: [
+      // ── Splash ──────────────────────────────────────────────────────
       GoRoute(
         path: '/splash',
         pageBuilder: (context, state) => CustomTransitionPage(
@@ -24,9 +21,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: const SplashScreen(),
           transitionsBuilder: (_, anim, __, child) =>
               FadeTransition(opacity: anim, child: child),
-          transitionDuration: const Duration(milliseconds: 300),
+          transitionDuration: const Duration(milliseconds: 400),
         ),
       ),
+
+      // ── Auth (غير مستخدم حالياً لكن محفوظ) ─────────────────────────
       GoRoute(
         path: '/auth/phone',
         pageBuilder: (context, state) => CustomTransitionPage(
@@ -60,32 +59,61 @@ final routerProvider = Provider<GoRouter>((ref) {
           transitionDuration: const Duration(milliseconds: 300),
         ),
       ),
-      ShellRoute(
-        builder: (context, state, child) => const MainShell(),
-        routes: [
-          GoRoute(
-            path: '/shell/stores',
-            builder: (_, __) => const StoresScreen(),
-            routes: [
-              GoRoute(
-                path: ':id',
-                pageBuilder: (context, state) {
-                  final id = state.pathParameters['id'] ?? '';
-                  return MaterialPage(child: StoreDetailScreen(storeId: id));
-                },
-              ),
-            ],
-          ),
-          GoRoute(
-            path: '/shell/home',
-            builder: (_, __) => const HomeScreen(),
-          ),
-          GoRoute(
-            path: '/shell/tickets',
-            builder: (_, __) => const TicketsScreen(),
-          ),
-        ],
+
+      // ── Shell (الصفحة الرئيسية مع bottom nav) ───────────────────────
+      // المسار /shell/* يُعرض فيه MainShell التي تدير التبويبات داخلياً
+      GoRoute(
+        path: '/shell/home',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          key: state.pageKey,
+          child: const MainShell(initialTab: 1),
+          transitionsBuilder: (_, anim, __, child) =>
+              FadeTransition(opacity: anim, child: child),
+          transitionDuration: const Duration(milliseconds: 300),
+        ),
       ),
+      GoRoute(
+        path: '/shell/stores',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          key: state.pageKey,
+          child: const MainShell(initialTab: 0),
+          transitionsBuilder: (_, anim, __, child) =>
+              FadeTransition(opacity: anim, child: child),
+          transitionDuration: const Duration(milliseconds: 300),
+        ),
+      ),
+      GoRoute(
+        path: '/shell/tickets',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          key: state.pageKey,
+          child: const MainShell(initialTab: 2),
+          transitionsBuilder: (_, anim, __, child) =>
+              FadeTransition(opacity: anim, child: child),
+          transitionDuration: const Duration(milliseconds: 300),
+        ),
+      ),
+
+      // ── Store Detail ─────────────────────────────────────────────────
+      GoRoute(
+        path: '/stores/:id',
+        pageBuilder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return CustomTransitionPage(
+            key: state.pageKey,
+            child: StoreDetailScreen(storeId: id),
+            transitionsBuilder: (_, anim, __, child) => SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(1, 0),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOut)),
+              child: child,
+            ),
+            transitionDuration: const Duration(milliseconds: 250),
+          );
+        },
+      ),
+
+      // ── Games ────────────────────────────────────────────────────────
       GoRoute(
         path: '/games/:gameId',
         pageBuilder: (context, state) {
@@ -95,12 +123,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: GameScreenShell(gameId: gameId),
             transitionsBuilder: (_, anim, __, child) => SlideTransition(
               position: Tween<Offset>(
-                begin: const Offset(1, 0),
+                begin: const Offset(0, 1),
                 end: Offset.zero,
               ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOut)),
               child: child,
             ),
-            transitionDuration: const Duration(milliseconds: 250),
+            transitionDuration: const Duration(milliseconds: 300),
           );
         },
       ),

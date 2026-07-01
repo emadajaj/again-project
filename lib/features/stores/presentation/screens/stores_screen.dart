@@ -177,7 +177,7 @@ class StoresScreen extends ConsumerWidget {
                     itemBuilder: (_, i) => StoreCard(
                       store: filtered[i],
                       onTap: () =>
-                          context.push('/shell/stores/${filtered[i].id}'),
+                          context.push('/stores/${filtered[i].id}'),
                     ),
                   ),
                 );

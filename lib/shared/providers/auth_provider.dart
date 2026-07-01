@@ -31,7 +31,12 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier() : super(AuthState());
+  // ── تجاوز تسجيل الدخول: المستخدم مُسجَّل دخوله تلقائيًا بالبيانات التجريبية ──
+  AuthNotifier()
+      : super(AuthState(
+          isLoggedIn: true,
+          user: MockDataService.currentUser,
+        ));
 
   Future<void> login(String phone) async {
     state = state.copyWith(isLoading: true, error: null);

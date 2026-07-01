@@ -7,14 +7,32 @@ import '../../../stores/presentation/screens/stores_screen.dart';
 import 'home_screen.dart';
 import '../../../tickets/presentation/screens/tickets_screen.dart';
 
-final _currentIndexProvider = StateProvider<int>((ref) => 1);
+// Provider عام للـ tab الحالي — يسمح لأي widget بتغيير التبويب
+final shellTabProvider = StateProvider<int>((ref) => 1);
 
-class MainShell extends ConsumerWidget {
-  const MainShell({super.key});
+class MainShell extends ConsumerStatefulWidget {
+  /// التبويب المبدئي: 0=المتاجر، 1=الرئيسية، 2=التذاكر
+  final int initialTab;
+
+  const MainShell({super.key, this.initialTab = 1});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final currentIndex = ref.watch(_currentIndexProvider);
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  @override
+  void initState() {
+    super.initState();
+    // ضبط التبويب المبدئي عند أول بناء
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(shellTabProvider.notifier).state = widget.initialTab;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentIndex = ref.watch(shellTabProvider);
 
     return Scaffold(
       body: IndexedStack(
@@ -27,7 +45,7 @@ class MainShell extends ConsumerWidget {
       ),
       bottomNavigationBar: _AgainBottomNav(
         currentIndex: currentIndex,
-        onTap: (i) => ref.read(_currentIndexProvider.notifier).state = i,
+        onTap: (i) => ref.read(shellTabProvider.notifier).state = i,
       ),
     );
   }
