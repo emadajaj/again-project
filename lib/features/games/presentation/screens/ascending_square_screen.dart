@@ -98,7 +98,7 @@ class _AscendingSquareScreenWrapperState
         javaScriptEnabled: true,
         transparentBackground: true,
         disableVerticalScroll: false,
-        disableHorizontalScroll: true,
+        disableHorizontalScroll: false, // ✅ يسمح بالسحب الأفقي للقذف
         supportZoom: false,
         mediaPlaybackRequiresUserGesture: false,
       ),
