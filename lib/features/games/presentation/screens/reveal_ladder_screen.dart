@@ -22,8 +22,8 @@ class _RevealLadderScreenState extends ConsumerState<RevealLadderScreen>
   bool _gameOver = false;
   bool _won = false;
   int _bustIndex = -1;
-  List<AnimationController> _flipControllers = [];
-  List<Animation<double>> _flipAnimations = [];
+  final List<AnimationController> _flipControllers = [];
+  final List<Animation<double>> _flipAnimations = [];
 
   final _tiers = [
     ('بون ٥,٠٠٠ ل.س', const Color(0xFF16a34a)),
@@ -53,7 +53,9 @@ class _RevealLadderScreenState extends ConsumerState<RevealLadderScreen>
 
   @override
   void dispose() {
-    for (final c in _flipControllers) c.dispose();
+    for (final c in _flipControllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -156,7 +158,9 @@ class _RevealLadderScreenState extends ConsumerState<RevealLadderScreen>
   }
 
   void _resetGame() {
-    for (final c in _flipControllers) c.reset();
+    for (final c in _flipControllers) {
+      c.reset();
+    }
     setState(() {
       _gameStarted = false;
       _gameOver = false;

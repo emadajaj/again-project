@@ -141,7 +141,7 @@ class _CrowdRaceScreenState extends ConsumerState<CrowdRaceScreen>
                 scale: _isAlmostFull ? _pulseAnim.value : 1.0,
                 child: child,
               ),
-              child: Container(
+              child: SizedBox(
                 width: 160,
                 height: 160,
                 child: Stack(
@@ -290,7 +290,7 @@ class _CrowdRaceScreenState extends ConsumerState<CrowdRaceScreen>
                 child: Text(
                   _joined
                       ? AppStrings.inRace
-                      : '${AppStrings.joinRace}',
+                      : AppStrings.joinRace,
                   style: GoogleFonts.tajawal(
                       fontSize: 16, fontWeight: FontWeight.w900,
                       color: _joined ? AppColors.white : AppColors.navy),

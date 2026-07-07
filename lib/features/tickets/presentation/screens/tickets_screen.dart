@@ -206,32 +206,32 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                             fontSize: 16, color: AppColors.navy),
                       ),
                       const SizedBox(height: 12),
-                      _InstructionStep(
+                      const _InstructionStep(
                         step: '١',
                         text: AppStrings.completePurchase,
                         icon: Icons.shopping_bag_outlined,
                         color: AppColors.navy,
                       ),
                       const SizedBox(height: 8),
-                      _InstructionStep(
+                      const _InstructionStep(
                         step: '٢',
                         text: AppStrings.showCodeToMerchant,
                         icon: Icons.qr_code,
                         color: AppColors.lime,
                       ),
                       const SizedBox(height: 8),
-                      _InstructionStep(
+                      const _InstructionStep(
                         step: '٣',
                         text: AppStrings.merchantScansCode,
                         icon: Icons.camera_alt_outlined,
                         color: AppColors.pink,
                       ),
                       const SizedBox(height: 8),
-                      _InstructionStep(
+                      const _InstructionStep(
                         step: '٤',
                         text: AppStrings.ticketsAddedInstantly,
                         icon: Icons.confirmation_number_outlined,
-                        color: const Color(0xFF16a34a),
+                        color: Color(0xFF16a34a),
                       ),
                     ],
                   ),

@@ -65,7 +65,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _AgainLogo(size: 64),
+                const _AgainLogo(size: 64),
                 const SizedBox(height: 16),
                 Text(
                   'اربح مع كل عملية شراء',

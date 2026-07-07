@@ -48,13 +48,14 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   child: SafeArea(
                     child: leaderboardAsync.when(
-                      data: (entries) => LeaderboardPodium(entries: entries.take(3).toList()),
+                      data: (entries) =>
+                          LeaderboardPodium(entries: entries.take(3).toList()),
                       loading: () => const Center(
                         child: CircularProgressIndicator(color: AppColors.lime),
                       ),
-                      error: (_, __) => Center(
+                      error: (_, __) => const Center(
                         child: Text(AppStrings.errorOccurred,
-                            style: const TextStyle(color: AppColors.white)),
+                            style: TextStyle(color: AppColors.white)),
                       ),
                     ),
                   ),
@@ -71,7 +72,8 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: AppColors.lime,
                       borderRadius: BorderRadius.circular(100),
@@ -132,7 +134,8 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
                         color: AppColors.navy,
                         borderRadius: BorderRadius.circular(100),

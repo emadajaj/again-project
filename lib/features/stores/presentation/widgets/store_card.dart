@@ -10,12 +10,18 @@ class StoreCard extends StatelessWidget {
 
   Color get _categoryColor {
     switch (store.category) {
-      case 'grocery': return const Color(0xFF16a34a);
-      case 'bakery': return const Color(0xFFd97706);
-      case 'butcher': return const Color(0xFFdc2626);
-      case 'dairy': return const Color(0xFF2563eb);
-      case 'electronics': return const Color(0xFF7c3aed);
-      default: return AppColors.navy;
+      case 'grocery':
+        return const Color(0xFF16a34a);
+      case 'bakery':
+        return const Color(0xFFd97706);
+      case 'butcher':
+        return const Color(0xFFdc2626);
+      case 'dairy':
+        return const Color(0xFF2563eb);
+      case 'electronics':
+        return const Color(0xFF7c3aed);
+      default:
+        return AppColors.navy;
     }
   }
 
@@ -24,7 +30,7 @@ class StoreCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 110,
+        height: 115,
         decoration: BoxDecoration(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(18),
@@ -69,7 +75,8 @@ class StoreCard extends StatelessWidget {
             // Middle Info
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -94,7 +101,8 @@ class StoreCard extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: AppColors.navy,
                             borderRadius: BorderRadius.circular(100),
@@ -102,11 +110,13 @@ class StoreCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.location_on, size: 10, color: AppColors.white),
+                              const Icon(Icons.location_on,
+                                  size: 10, color: AppColors.white),
                               const SizedBox(width: 3),
                               Text(
                                 store.neighborhood,
-                                style: GoogleFonts.tajawal(fontSize: 10, color: AppColors.white),
+                                style: GoogleFonts.tajawal(
+                                    fontSize: 10, color: AppColors.white),
                               ),
                             ],
                           ),
@@ -129,7 +139,9 @@ class StoreCard extends StatelessWidget {
                           width: 8,
                           height: 8,
                           decoration: BoxDecoration(
-                            color: store.isOpen ? const Color(0xFF16a34a) : AppColors.textGrey,
+                            color: store.isOpen
+                                ? const Color(0xFF16a34a)
+                                : AppColors.textGrey,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -138,7 +150,9 @@ class StoreCard extends StatelessWidget {
                           store.isOpen ? 'مفتوح الآن' : 'مغلق',
                           style: GoogleFonts.tajawal(
                             fontSize: 11,
-                            color: store.isOpen ? const Color(0xFF16a34a) : AppColors.textGrey,
+                            color: store.isOpen
+                                ? const Color(0xFF16a34a)
+                                : AppColors.textGrey,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -164,7 +178,8 @@ class StoreCard extends StatelessWidget {
                     child: Center(
                       child: Text(
                         '${store.ticketsPer1000SYP}',
-                        style: GoogleFonts.fredoka(fontSize: 22, color: AppColors.navy),
+                        style: GoogleFonts.fredoka(
+                            fontSize: 22, color: AppColors.navy),
                       ),
                     ),
                   ),

@@ -22,7 +22,7 @@ class StoreDetailScreen extends ConsumerWidget {
       ),
       error: (_, __) => Scaffold(
         appBar: AppBar(backgroundColor: AppColors.navy),
-        body: Center(child: Text(AppStrings.errorOccurred)),
+        body: const Center(child: Text(AppStrings.errorOccurred)),
       ),
       data: (stores) {
         final store = stores.firstWhere(
@@ -172,14 +172,14 @@ class _StoreDetailView extends StatelessWidget {
                           color: AppColors.navy,
                         ),
                         const Divider(height: 20, color: Color(0x20131936)),
-                        _EarnStep(
+                        const _EarnStep(
                           number: '٢',
                           text: 'اعرض رمز QR الخاص بك للكاشير',
                           icon: Icons.qr_code,
                           color: AppColors.lime,
                         ),
                         const Divider(height: 20, color: Color(0x20131936)),
-                        _EarnStep(
+                        const _EarnStep(
                           number: '٣',
                           text: 'يقوم التاجر بمسح الرمز',
                           icon: Icons.camera_alt_outlined,

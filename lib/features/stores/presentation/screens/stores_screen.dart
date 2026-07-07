@@ -69,10 +69,11 @@ class StoresScreen extends ConsumerWidget {
                   hintText: AppStrings.searchStore,
                   hintStyle: GoogleFonts.tajawal(
                       color: AppColors.textGrey, fontSize: 14),
-                  prefixIcon: const Icon(Icons.search, color: AppColors.textGrey),
+                  prefixIcon:
+                      const Icon(Icons.search, color: AppColors.textGrey),
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 14),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 ),
               ),
             ),
@@ -129,7 +130,7 @@ class StoresScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     ElevatedButton(
                       onPressed: () => ref.invalidate(storesProvider),
-                      child: Text(AppStrings.retryButton),
+                      child: const Text(AppStrings.retryButton),
                     ),
                   ],
                 ),
@@ -173,11 +174,10 @@ class StoresScreen extends ConsumerWidget {
                   child: ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, __) => const SizedBox(height: 13),
                     itemBuilder: (_, i) => StoreCard(
                       store: filtered[i],
-                      onTap: () =>
-                          context.push('/stores/${filtered[i].id}'),
+                      onTap: () => context.push('/stores/${filtered[i].id}'),
                     ),
                   ),
                 );

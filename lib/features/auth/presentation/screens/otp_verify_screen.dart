@@ -196,7 +196,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
                     child: Text(
                       _canResend
                           ? AppStrings.resendOtp
-                          : '${AppStrings.resendOtp} (${_resendSeconds}ث)',
+                          : '${AppStrings.resendOtp} ($_resendSecondsث)',
                       style: GoogleFonts.tajawal(
                         fontSize: 14,
                         color: _canResend

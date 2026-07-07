@@ -47,7 +47,9 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium>
 
   @override
   void dispose() {
-    for (final c in _controllers) c.dispose();
+    for (final c in _controllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -63,14 +65,14 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium>
     final podiumColors = [AppColors.pink, AppColors.lime, AppColors.navy2];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 1, 16, 8),
       child: Column(
         children: [
           Text(
             'لوحة المتصدرين',
             style: GoogleFonts.fredoka(fontSize: 18, color: AppColors.white),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: List.generate(3, (i) {
@@ -82,7 +84,8 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium>
                   child: Column(
                     children: [
                       if (isFirst)
-                        Text('👑', style: TextStyle(fontSize: avatarSizes[i] * 0.55)),
+                        Text('👑',
+                            style: TextStyle(fontSize: avatarSizes[i] * 0.55)),
                       if (!isFirst) const SizedBox(height: 24),
                       Container(
                         width: avatarSizes[i],
@@ -90,7 +93,9 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium>
                         decoration: BoxDecoration(
                           color: rankColors[i],
                           shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.white.withValues(alpha: 0.3), width: 2),
+                          border: Border.all(
+                              color: AppColors.white.withValues(alpha: 0.3),
+                              width: 2),
                         ),
                         child: Center(
                           child: Text(
@@ -109,7 +114,9 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium>
                         decoration: BoxDecoration(
                           color: rankColors[i],
                           shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.white.withValues(alpha: 0.5), width: 1),
+                          border: Border.all(
+                              color: AppColors.white.withValues(alpha: 0.5),
+                              width: 1),
                         ),
                         child: Center(
                           child: Text(

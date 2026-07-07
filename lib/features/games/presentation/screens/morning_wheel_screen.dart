@@ -340,7 +340,7 @@ class _WheelPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: segments[i].$1,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 10,
             color: Colors.white,
             fontWeight: FontWeight.bold,

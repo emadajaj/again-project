@@ -278,7 +278,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
-          value: _selectedCity,
+          initialValue: _selectedCity,
           validator: (v) => v == null ? AppStrings.cityError : null,
           onChanged: (val) => setState(() => _selectedCity = val),
           style: GoogleFonts.tajawal(

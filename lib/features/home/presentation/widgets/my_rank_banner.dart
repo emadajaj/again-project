@@ -222,7 +222,7 @@ class _LeaderboardBottomSheetState extends State<_LeaderboardBottomSheet> {
                           Container(
                             width: 36,
                             height: 36,
-                            decoration: BoxDecoration(
+                            decoration: const BoxDecoration(
                               color: AppColors.navy,
                               shape: BoxShape.circle,
                             ),
