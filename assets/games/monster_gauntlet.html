@@ -63,12 +63,20 @@ function sendToFlutter(type, payload) {
     } catch (e) {}
 }
 
-// طلب خصم تيكت من Flutter
-function requestSpendTicket() {
-    sendToFlutter('spendTicket', { amount: 1 });
+// ── Bridge Timeout Strategy ──────────────────────────────────
+// إذا Flutter Bridge غير جاهز أو لم يرد خلال BRIDGE_TIMEOUT ms
+// نُنفّذ الإجراء مباشرة (standalone / fallback mode)
+const BRIDGE_TIMEOUT = 350;
+let _bridgeWaitTimer = null;
+
+function hasBridge() {
+    return (
+        (window.AgainBridge && typeof window.AgainBridge.postMessage === "function") ||
+        (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === "function")
+    );
 }
 
-// رسالة تنبيه صغيرة (مثل: تحتاج تذكرة)
+// رسالة تنبيه صغيرة
 let notice = { text: "", t: 0, life: 0 };
 function showNotice(txt) {
     notice.text = txt;
@@ -81,17 +89,43 @@ let _waitingForTicketResult = false;
 // الإجراء المؤجل بعد الحصول على موافقة التيكت
 let _pendingFightAction = null;
 
+// طلب خصم تيكت:
+// إذا Bridge موجود → أرسل وانتظر onTicketResult (مع timeout للحماية)
+// إذا لا → نفّذ الإجراء مباشرة (standalone)
+function requestSpendTicket(action) {
+    _pendingFightAction = action;
+
+    if (hasBridge()) {
+        _waitingForTicketResult = true;
+        // timeout: إذا لم يرد Flutter خلال BRIDGE_TIMEOUT نُنفّذ مباشرة
+        _bridgeWaitTimer = setTimeout(function() {
+            if (_waitingForTicketResult && _pendingFightAction) {
+                _waitingForTicketResult = false;
+                const fn = _pendingFightAction;
+                _pendingFightAction = null;
+                fn(); // fallback — نُنفّذ بدون خصم
+            }
+        }, BRIDGE_TIMEOUT);
+
+        sendToFlutter('spendTicket', { amount: 1 });
+    } else {
+        // وضع Standalone: نُنفّذ مباشرة
+        _pendingFightAction = null;
+        action();
+    }
+}
+
 // Flutter يستدعي هذه الدالة ليخبرنا بنتيجة طلب التيكت
 window.onTicketResult = function(ok) {
+    if (_bridgeWaitTimer) { clearTimeout(_bridgeWaitTimer); _bridgeWaitTimer = null; }
     _waitingForTicketResult = false;
     if (ok) {
-        // تم خصم التيكت — نفّذ الإجراء المؤجل
         if (_pendingFightAction) {
-            _pendingFightAction();
+            const fn = _pendingFightAction;
             _pendingFightAction = null;
+            fn();
         }
     } else {
-        // لا يوجد تيكتات كافية
         showNotice("You need 1 🎟️ to fight!");
         sfxError();
         _pendingFightAction = null;
@@ -408,22 +442,17 @@ function beginRoll() {
     sfxWhoosh();
 }
 
-// beginBattle — الآن يطلب تيكتاً من Flutter أولاً
+// beginBattle — يطلب تيكتاً (من Flutter أو مباشرة) ثم يبدأ المعركة
 function beginBattle() {
-    // إذا كنا ننتظر رد Flutter — لا تفعل شيئاً
-    if (_waitingForTicketResult) return;
+    if (_waitingForTicketResult) return; // لا تطلب مرتين
 
-    _waitingForTicketResult = true;
-    // الإجراء الذي سينفَّذ بعد موافقة Flutter
-    _pendingFightAction = function() {
+    requestSpendTicket(function() {
+        // هذا الـ action يُنفَّذ بعد الحصول على التيكت
         state = STATE.BATTLE;
         anim.t = 0;
         sfxSlash();
-        // Judgement pops right when FIGHT is pressed
         popJudge();
-    };
-    // طلب التيكت من Flutter
-    requestSpendTicket();
+    });
 }
 
 function resolveBattle() {
@@ -829,9 +858,11 @@ function renderRolling() {
     ctx.font = "14px -apple-system, Segoe UI, sans-serif";
     ctx.fillText("Each FIGHT costs 1 🎟️", VW / 2, 618);
 
-    // زر FIGHT — لونه يتغير عند انتظار الرد
-    const fightColor = _waitingForTicketResult ? "#5a5470" : "#53bf9d";
-    addButton("fight", VW / 2 - 130, 650, 260, 66, "⚔ FIGHT (1🎟️)", fightColor);
+    // زر FIGHT — لونه يتغير ونصه يتغير عند انتظار الرد
+    const fightWaiting = _waitingForTicketResult;
+    const fightColor   = fightWaiting ? "#5a5470" : "#53bf9d";
+    const fightLabel   = fightWaiting ? "⏳ جارٍ التحقق..." : "⚔ FIGHT (1🎟️)";
+    addButton("fight", VW / 2 - 130, 650, 260, 66, fightLabel, fightColor);
     addButton("mute", VW - 52, 12, 40, 40, audioOK ? "🔊" : "🔇", "rgba(255,255,255,0.12)");
 }
 
