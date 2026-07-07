@@ -90,8 +90,10 @@
   flex-wrap:wrap;
 }
 
+
   /* ===== زر 1Ticket ===== */
   #ticketBtn {
+    
     pointer-events: auto;
     background: linear-gradient(135deg, #ffcf5c, #ff9d3c);
     color: #3a2a10; border: none;
@@ -135,12 +137,12 @@
     opacity: 0.55;
   }
 
-  /* ===== شاشة لا تيكتات كافية ===== */
+  /* ===== شاشة "لا تيكتات كافية" ===== */
   #noTicketsOverlay {
     position: absolute; inset: 0;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
-    background: rgba(40, 36, 55, 0.92);
+    background: rgba(40, 36, 55, 0.95);
     z-index: 20; color: #fff; text-align: center; padding: 30px;
   }
   #noTicketsOverlay .nt-icon { font-size: 64px; margin-bottom: 12px; }
@@ -165,14 +167,6 @@
   <div id="bottomBtns" class="hidden">
     <button id="ticketBtn">🎟️ 1Ticket</button>
     <button id="cashoutBtn" disabled>💰 Cash Out</button>
-  </div>
-
-  <div id="menuScreen" class="overlay">
-    <div class="title">Ascending Square</div>
-    <div class="subtitle">مربع الصعود</div>
-    <button class="btn" id="playBtn">ابدأ اللعب ▲</button>
-    <div class="bestRow" id="menuBest">أفضل نتيجة: 0</div>
-    <div class="hint">اضغط زر 1Ticket ثم اسحب المربع للأعلى لتقفز.<br>اصعد الدرج بلا نهاية ولا تسقط! يمكنك سحب نقاطك بأمان عبر Cash Out.</div>
   </div>
 
   <div id="gameOverScreen" class="overlay hidden">
@@ -204,7 +198,7 @@
     </div>
   </div>
 
-  <!-- شاشة "لا تيكتات كافية" — يستدعيها Flutter عبر window.notifyNoTickets() -->
+  <!-- شاشة "رصيد غير كافٍ" — يستدعيها Flutter عبر window.notifyNoTickets() -->
   <div id="noTicketsOverlay" class="hidden">
     <div class="nt-icon">🎟️</div>
     <div class="nt-title">رصيدك غير كافٍ!</div>
@@ -217,9 +211,9 @@
 (function () {
   "use strict";
 
-  // ========================================================
-  // Bridge — يُرسل رسائل لـ Flutter (fire & forget)
-  // ========================================================
+  // =========================================================
+  // Bridge — fire & forget إلى Flutter
+  // =========================================================
   function notifyFlutter(type, payload) {
     try {
       var msg = JSON.stringify(Object.assign({ type: type }, payload || {}));
@@ -231,27 +225,24 @@
     } catch (e) { /* صامت */ }
   }
 
-  // يستدعيها Flutter عندما يفشل خصم التيكت (رصيد غير كافٍ)
+  // يستدعيها Flutter عند فشل خصم التيكت (رصيد غير كافٍ)
   window.notifyNoTickets = function () {
-    // أعد ضبط حالة زر التيكت
     ticketArmed = false;
     updateTicketBtn();
-    // أظهر شاشة التنبيه
     document.getElementById('noTicketsOverlay').classList.remove('hidden');
   };
 
   document.getElementById('noTicketsOkBtn').addEventListener('click', function () {
     document.getElementById('noTicketsOverlay').classList.add('hidden');
   });
-
-  // ========================================================
+  // =========================================================
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const WALL_BOUNCE = 0.92;
-  const MIN_BOUNCE_X = 340;
-  const WALL_UP_KICK = 140;
-  const CORNER_UP_KICK = 320;
+const MIN_BOUNCE_X = 340;
+const WALL_UP_KICK = 140;
+const CORNER_UP_KICK = 320;
 
   let W = 0, H = 0, DPR = 1;
   function resize() {
@@ -271,11 +262,15 @@
   // ===== ثوابت اللعبة =====
   const GRAVITY = 2200;
   const SQUARE_SIZE = 46;
+
   const MIN_STEP_WIDTH = 30;
-  const MAX_STEP_WIDTH = 50;
-  const MIN_STEP_RISE = 10;
-  const MAX_STEP_RISE = 100;
-  const FIRST_STEP_WIDTH = 140;
+const MAX_STEP_WIDTH = 50;
+
+const MIN_STEP_RISE = 10;
+const MAX_STEP_RISE = 100;
+
+const FIRST_STEP_WIDTH = 140;
+
   const MAX_DRAG = 500;
   const LAUNCH_POWER = 13;
   const LAND_DELAY = 0.10;
@@ -299,49 +294,60 @@
 
   bestScore = parseInt(localStorage.getItem("ascSquareBest") || "0", 10);
 
-  function randInt(min, max) {
-    return Math.floor(Math.random() * (max - min + 1)) + min;
-  }
+  // ===== توليد الدرج =====
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
-  function makeFirstStep() {
-    return { index: 0, x: 0, top: 0, w: FIRST_STEP_WIDTH };
-  }
+function makeFirstStep() {
+  return {
+    index: 0,
+    x: 0,
+    top: 0,
+    w: FIRST_STEP_WIDTH
+  };
+}
 
-  function makeNextStep(prev, index) {
-    const w = randInt(MIN_STEP_WIDTH, MAX_STEP_WIDTH);
-    const rise = randInt(MIN_STEP_RISE, MAX_STEP_RISE);
-    return {
-      index,
-      x: prev.x + prev.w,
-      top: prev.top - rise,
-      w
-    };
-  }
+function makeNextStep(prev, index) {
+  const w = randInt(MIN_STEP_WIDTH, MAX_STEP_WIDTH);
+  const rise = randInt(MIN_STEP_RISE, MAX_STEP_RISE);
 
-  function ensureSteps() {
-    const topNeeded = camY - H - MAX_STEP_RISE;
-    while (steps.length === 0 || steps[steps.length - 1].top > topNeeded) {
-      if (steps.length === 0) {
-        steps.push(makeFirstStep());
-        nextStepIndex = 1;
-      } else {
-        const last = steps[steps.length - 1];
-        steps.push(makeNextStep(last, nextStepIndex++));
-      }
+  return {
+    index,
+    x: prev.x + prev.w,
+    top: prev.top - rise,
+    w
+  };
+}
+
+function ensureSteps() {
+  const topNeeded = camY - H - MAX_STEP_RISE;
+
+  while (steps.length === 0 || steps[steps.length - 1].top > topNeeded) {
+    if (steps.length === 0) {
+      steps.push(makeFirstStep());
+      nextStepIndex = 1;
+    } else {
+      const last = steps[steps.length - 1];
+      steps.push(makeNextStep(last, nextStepIndex++));
     }
-    while (steps.length > 200) steps.shift();
   }
+
+  while (steps.length > 200) steps.shift();
+}
 
   function resetGame() {
-    steps = [];
-    nextStepIndex = 0;
-    particles = [];
+steps = [];
+nextStepIndex = 0;
+particles = [];
 
-    const firstStep = makeFirstStep();
-    steps.push(firstStep);
-    nextStepIndex = 1;
+const firstStep = makeFirstStep();
+steps.push(firstStep);
+nextStepIndex = 1;
 
-    const ground = firstStep;
+const ground = firstStep;
+
+
     square = {
       x: ground.x + ground.w / 2 - SQUARE_SIZE / 2,
       y: ground.top - SQUARE_SIZE,
@@ -357,6 +363,7 @@
     camX = square.x - W / 2 + SQUARE_SIZE / 2;
 
     ticketArmed = false;
+
     ensureSteps();
     updateHUD();
     updateTicketBtn();
@@ -387,30 +394,27 @@
   // ===== إدارة زر Cash Out =====
   function updateCashoutBtn() {
     if (gameState !== STATE.PLAY) return;
+
     cashoutBtn.textContent = score > 0 ? ("💰 Cash Out (" + score + ")") : "💰 Cash Out";
+
     const stable = square && square.onGround && landTimer <= 0;
     const canCash = score > 0 && stable;
     cashoutBtn.disabled = !canCash;
   }
 
-  // ===== زر 1Ticket: يُفعّل ticketArmed مباشرة (الكود الأصلي الشغّال) =====
+  // ===== زر 1Ticket — كودك الأصلي بدون تغيير + إشعار Flutter في الخلفية =====
   ticketBtn.addEventListener("click", function (e) {
     e.preventDefault();
     if (gameState !== STATE.PLAY || !square) return;
     if (!square.onGround || landTimer > 0) return;
-    if (ticketArmed) return;
-
-    // ✅ تفعيل فوري — بدون انتظار رد من Flutter
+    // ✅ تفعيل فوري بدون انتظار Flutter
     ticketArmed = true;
     updateTicketBtn();
     playSound("tap");
-
-    // 📡 إخطار Flutter في الخلفية لخصم التيكت
-    // إذا فشل الخصم: Flutter يستدعي window.notifyNoTickets()
+    // 📡 إشعار Flutter في الخلفية — إذا فشل يستدعي window.notifyNoTickets()
     notifyFlutter('spendTicket', { amount: 1 });
   });
 
-  // ===== زر Cash Out =====
   cashoutBtn.addEventListener("click", function (e) {
     e.preventDefault();
     if (gameState !== STATE.PLAY || score <= 0) return;
@@ -482,104 +486,118 @@
     }
   }
 
-  function landOnStep(s) {
-    const sqCenterX = square.x + SQUARE_SIZE / 2;
-    square.y = s.top - SQUARE_SIZE;
-    square.vy = 0;
-    square.onGround = true;
-    square.angle = 0;
-    square.angVel = 0;
-    landTimer = LAND_DELAY;
-    spawnParticles(sqCenterX, s.top, "#ffffff", 8);
-    playSound("tap");
-  }
 
-  function hasSupportUnderSquare() {
-    const footY = square.y + SQUARE_SIZE;
-    for (const s of steps) {
-      if (
-        Math.abs(footY - s.top) <= 1.5 &&
-        square.x + SQUARE_SIZE > s.x + 2 &&
-        square.x < s.x + s.w - 2
-      ) {
-        return true;
-      }
+
+function landOnStep(s) {
+  const sqCenterX = square.x + SQUARE_SIZE / 2;
+  square.y = s.top - SQUARE_SIZE;
+  square.vy = 0;
+  square.onGround = true;
+  square.angle = 0;
+  square.angVel = 0;
+  landTimer = LAND_DELAY;
+  spawnParticles(sqCenterX, s.top, "#ffffff", 8);
+  playSound("tap");
+}
+
+function hasSupportUnderSquare() {
+  const footY = square.y + SQUARE_SIZE;
+  for (const s of steps) {
+    if (
+      Math.abs(footY - s.top) <= 1.5 &&
+      square.x + SQUARE_SIZE > s.x + 2 &&
+      square.x < s.x + s.w - 2
+    ) {
+      return true;
     }
-    return false;
   }
+  return false;
+}
 
-  function collideSides(prevX, prevY) {
-    const prevLeft = prevX;
-    const prevRight = prevX + SQUARE_SIZE;
-    const curLeft = square.x;
-    const curRight = square.x + SQUARE_SIZE;
+function collideSides(prevX, prevY) {
+  const prevLeft = prevX;
+  const prevRight = prevX + SQUARE_SIZE;
+  const curLeft = square.x;
+  const curRight = square.x + SQUARE_SIZE;
 
-    for (const s of steps) {
-      const overlapsBodyY = square.y + SQUARE_SIZE > s.top + 2;
-      if (!overlapsBodyY) continue;
+  for (const s of steps) {
+    const overlapsBodyY = square.y + SQUARE_SIZE > s.top + 2;
+    if (!overlapsBodyY) continue;
 
-      const nearTopCorner = Math.abs((square.y + SQUARE_SIZE) - s.top) < 18;
-      const upKick = nearTopCorner ? CORNER_UP_KICK : WALL_UP_KICK;
+    const nearTopCorner = Math.abs((square.y + SQUARE_SIZE) - s.top) < 18;
+    const upKick = nearTopCorner ? CORNER_UP_KICK : WALL_UP_KICK;
 
-      if (square.vx > 0 && prevRight <= s.x && curRight >= s.x) {
-        square.x = s.x - SQUARE_SIZE;
-        square.vx = -Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
-        square.vy = Math.min(square.vy, -upKick);
-        square.angVel = -(4 + Math.random() * 4);
-        spawnParticles(s.x, Math.max(square.y + SQUARE_SIZE * 0.5, s.top + 8), "#ffffff", 10);
-        playSound("tap");
-        return true;
-      }
+    if (square.vx > 0 && prevRight <= s.x && curRight >= s.x) {
+      square.x = s.x - SQUARE_SIZE;
+      square.vx = -Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
+      square.vy = Math.min(square.vy, -upKick);
+      square.angVel = -(4 + Math.random() * 4);
 
-      if (square.vx < 0 && prevLeft >= s.x + s.w && curLeft <= s.x + s.w) {
-        square.x = s.x + s.w;
-        square.vx = Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
-        square.vy = Math.min(square.vy, -upKick);
-        square.angVel = 4 + Math.random() * 4;
-        spawnParticles(s.x + s.w, Math.max(square.y + SQUARE_SIZE * 0.5, s.top + 8), "#ffffff", 10);
-        playSound("tap");
-        return true;
-      }
+      spawnParticles(s.x, Math.max(square.y + SQUARE_SIZE * 0.5, s.top + 8), "#ffffff", 10);
+      playSound("tap");
+      return true;
     }
-    return false;
+
+    if (square.vx < 0 && prevLeft >= s.x + s.w && curLeft <= s.x + s.w) {
+      square.x = s.x + s.w;
+      square.vx = Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
+      square.vy = Math.min(square.vy, -upKick);
+      square.angVel = 4 + Math.random() * 4;
+
+      spawnParticles(s.x + s.w, Math.max(square.y + SQUARE_SIZE * 0.5, s.top + 8), "#ffffff", 10);
+      playSound("tap");
+      return true;
+    }
   }
 
-  function moveAir(dt) {
-    const maxMove = Math.max(
-      Math.abs(square.vx * dt),
-      Math.abs(square.vy * dt)
-    );
-    const subSteps = Math.max(1, Math.ceil(maxMove / 8));
-    const sdt = dt / subSteps;
+  return false;
+}
 
-    for (let i = 0; i < subSteps; i++) {
-      const prevX = square.x;
-      const prevY = square.y;
+function moveAir(dt) {
+  const maxMove = Math.max(
+    Math.abs(square.vx * dt),
+    Math.abs(square.vy * dt)
+  );
 
-      square.vy += GRAVITY * sdt;
-      square.x += square.vx * sdt;
-      collideSides(prevX, prevY);
-      square.y += square.vy * sdt;
+  const subSteps = Math.max(1, Math.ceil(maxMove / 8));
+  const sdt = dt / subSteps;
 
-      let landed = false;
-      if (square.vy >= 0) {
-        for (const s of steps) {
-          const prevBottom = prevY + SQUARE_SIZE;
-          const curBottom = square.y + SQUARE_SIZE;
-          const overlapX =
-            square.x + SQUARE_SIZE > s.x + 2 &&
-            square.x < s.x + s.w - 2;
-          if (overlapX && prevBottom <= s.top && curBottom >= s.top) {
-            landOnStep(s);
-            landed = true;
-            break;
-          }
+  for (let i = 0; i < subSteps; i++) {
+    const prevX = square.x;
+    const prevY = square.y;
+
+    square.vy += GRAVITY * sdt;
+
+    square.x += square.vx * sdt;
+    collideSides(prevX, prevY);
+
+    square.y += square.vy * sdt;
+
+    let landed = false;
+
+    if (square.vy >= 0) {
+      for (const s of steps) {
+        const prevBottom = prevY + SQUARE_SIZE;
+        const curBottom = square.y + SQUARE_SIZE;
+
+        const overlapX =
+          square.x + SQUARE_SIZE > s.x + 2 &&
+          square.x < s.x + s.w - 2;
+
+        if (overlapX && prevBottom <= s.top && curBottom >= s.top) {
+          landOnStep(s);
+          landed = true;
+          break;
         }
       }
-      square.angle += square.angVel * sdt;
-      if (landed) break;
     }
+
+    square.angle += square.angVel * sdt;
+
+    if (landed) break;
   }
+}
+
 
   // ===== الفيزياء =====
   function update(dt) {
@@ -590,24 +608,24 @@
 
     if (landTimer > 0) landTimer -= dt;
     if (square._shake > 0) { square._shake -= dt; if (square._shake < 0) square._shake = 0; }
+if (!square.onGround) {
+  moveAir(dt);
+} else {
+  square.vx *= FRICTION;
+  if (Math.abs(square.vx) < 5) square.vx = 0;
 
-    if (!square.onGround) {
-      moveAir(dt);
-    } else {
-      square.vx *= FRICTION;
-      if (Math.abs(square.vx) < 5) square.vx = 0;
+const prevX = square.x;
+square.x += square.vx * dt;
 
-      const prevX = square.x;
-      square.x += square.vx * dt;
+if (collideSides(prevX, square.y)) {
+  square.onGround = false;
+}
 
-      if (collideSides(prevX, square.y)) {
-        square.onGround = false;
-      }
+if (!hasSupportUnderSquare()) {
+  square.onGround = false;
+}
 
-      if (!hasSupportUnderSquare()) {
-        square.onGround = false;
-      }
-    }
+}
 
     if (square.y < maxHeightReached) maxHeightReached = square.y;
     const climbed = (startY - square.y);
@@ -648,12 +666,18 @@
   // ===== الرسم =====
   function draw() {
     ctx.clearRect(0, 0, W, H);
+
     ctx.fillStyle = "#6a6280";
     ctx.fillRect(0, 0, W, H);
+
     if (gameState === STATE.MENU || !square) return;
+
     drawStairs();
+
     if (dragging && canDrag()) drawDragIndicator();
+
     drawSquare();
+
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
@@ -694,15 +718,19 @@
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(square.angle);
+
     ctx.fillStyle = "rgba(0,0,0,0.2)";
     roundRect(-SQUARE_SIZE/2 + 3, -SQUARE_SIZE/2 + 4, SQUARE_SIZE, SQUARE_SIZE, 6);
     ctx.fill();
+
     ctx.fillStyle = "#f5f3fa";
     roundRect(-SQUARE_SIZE/2, -SQUARE_SIZE/2, SQUARE_SIZE, SQUARE_SIZE, 6);
     ctx.fill();
+
     ctx.fillStyle = "rgba(255,255,255,0.5)";
     roundRect(-SQUARE_SIZE/2 + 5, -SQUARE_SIZE/2 + 5, SQUARE_SIZE - 10, 8, 4);
     ctx.fill();
+
     ctx.restore();
   }
 
@@ -806,7 +834,6 @@
   }
 
   // ===== الحالات والواجهات =====
-  const menuScreen = document.getElementById("menuScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
   const cashoutScreen = document.getElementById("cashoutScreen");
   const pauseScreen = document.getElementById("pauseScreen");
@@ -816,22 +843,11 @@
     document.querySelector("#curScore .val").textContent = score;
     document.querySelector("#curScore .best").textContent = "أفضل: " + bestScore;
   }
-  function showMenu() {
-    gameState = STATE.MENU;
-    menuScreen.classList.remove("hidden");
-    gameOverScreen.classList.add("hidden");
-    cashoutScreen.classList.add("hidden");
-    pauseScreen.classList.add("hidden");
-    hud.classList.add("hidden");
-    bottomBtns.classList.add("hidden");
-    document.getElementById("menuBest").textContent = "أفضل نتيجة: " + bestScore;
-  }
   function startGame() {
     initAudio();
     if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
     resetGame();
     gameState = STATE.PLAY;
-    menuScreen.classList.add("hidden");
     gameOverScreen.classList.add("hidden");
     cashoutScreen.classList.add("hidden");
     pauseScreen.classList.add("hidden");
@@ -855,6 +871,7 @@
     // أخبر Flutter بنتيجة اللعبة
     notifyFlutter('gameResult', { win: false, score: score });
   }
+  // ===== سحب النقاط بأمان (Cash Out) =====
   function cashOut() {
     gameState = STATE.CASHOUT;
     playSound("cashout");
@@ -886,14 +903,24 @@
     updateCashoutBtn();
   }
 
-  document.getElementById("playBtn").addEventListener("click", startGame);
+  // أزرار الشاشات — الآن جميعها تبدأ لعبة جديدة مباشرة (لا توجد شاشة رئيسية)
   document.getElementById("retryBtn").addEventListener("click", startGame);
-  document.getElementById("homeBtn").addEventListener("click", showMenu);
+  document.getElementById("homeBtn").addEventListener("click", startGame);
   document.getElementById("cashoutRetryBtn").addEventListener("click", startGame);
-  document.getElementById("cashoutHomeBtn").addEventListener("click", showMenu);
+  document.getElementById("cashoutHomeBtn").addEventListener("click", startGame);
   document.getElementById("pauseBtn").addEventListener("click", pauseGame);
   document.getElementById("resumeBtn").addEventListener("click", resumeGame);
-  document.getElementById("quitBtn").addEventListener("click", showMenu);
+  document.getElementById("quitBtn").addEventListener("click", startGame);
+
+  // تفعيل الصوت عند أول تفاعل من المستخدم (لأن اللعبة تبدأ تلقائياً بلا شاشة بداية)
+  function unlockAudioOnce() {
+    initAudio();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    window.removeEventListener("pointerdown", unlockAudioOnce);
+    window.removeEventListener("touchstart", unlockAudioOnce);
+  }
+  window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
+  window.addEventListener("touchstart", unlockAudioOnce, { passive: true });
 
   let lastTime = performance.now();
   function loop(now) {
@@ -905,7 +932,8 @@
     requestAnimationFrame(loop);
   }
 
-  showMenu();
+  // بدء اللعبة مباشرة بدون واجهة "ابدأ اللعب"
+  startGame();
   requestAnimationFrame(loop);
 })();
 </script>
