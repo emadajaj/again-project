@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
@@ -15,9 +16,16 @@ if (localPropertiesFile.exists()) {
 val flutterVersionCode = localProperties.getProperty("flutter.versionCode")?.toString() ?: "1"
 val flutterVersionName = localProperties.getProperty("flutter.versionName")?.toString() ?: "1.0.0"
 
+// ===== Release Signing =====
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 android {
-    namespace = "com.againrewards.loyalty" 
-    compileSdk = 36 // ⬅️ تأكدنا أنها 36 هنا
+    namespace = "com.againrewards.loyalty"
+    compileSdk = 36
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -29,16 +37,31 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.againrewards.loyalty" 
+        applicationId = "com.againrewards.loyalty"
         minSdk = flutter.minSdkVersion
-        targetSdk = 36 // ⬅️ وتأكدنا أنها 36 هنا أيضاً
+        targetSdk = 36
         versionCode = flutterVersionCode.toInt()
         versionName = flutterVersionName
     }
 
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String
+            keyPassword = keystoreProperties["keyPassword"] as String
+            storeFile = keystoreProperties["storeFile"]?.let { file(it as String) }
+            storePassword = keystoreProperties["storePassword"] as String
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

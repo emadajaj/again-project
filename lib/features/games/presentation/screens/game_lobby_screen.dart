@@ -8,6 +8,8 @@ import '../../../../shared/providers/ticket_provider.dart';
 import '../../../../shared/providers/game_provider.dart';
 import '../widgets/top_player_banner.dart';
 import 'jumping_chicken_screen.dart';
+import 'ascending_square_screen.dart';
+import 'monster_gauntlet_screen.dart';
 import 'scratch_card_screen.dart';
 import 'morning_wheel_screen.dart';
 import 'crowd_race_screen.dart';
@@ -120,6 +122,10 @@ class GameScreenShell extends ConsumerWidget {
         return MorningWheelScreen(game: game);
       case 'G-004':
         return CrowdRaceScreen(game: game);
+      case 'G-005':
+        return AscendingSquareScreenWrapper(game: game);
+      case 'G-006':
+        return MonsterGauntletScreenWrapper(game: game);
       default:
         return _GenericGameScreen(game: game);
     }

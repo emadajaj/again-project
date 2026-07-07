@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🐲 Cute Monster Gauntlet</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+        height: 100%;
+        background: #0f0f1e;
+        font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        overflow: hidden;
+        touch-action: manipulation;
+    }
+    #wrap {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    canvas {
+        display: block;
+        background: #1a1a2e;
+        touch-action: manipulation;
+    }
+</style>
+</head>
+<body>
+<div id="wrap">
+    <canvas id="game"></canvas>
+</div>
+
+<script>
+(function () {
+"use strict";
+
+// ============================================================
+//  CUTE MONSTER GAUNTLET — single-file Canvas game
+//  Endless stages, cute monster, warrior hero, push-your-luck.
+//  No-tie rule, decaying (hidden) win rate, judgement text pops.
+//  ─── Flutter Bridge Edition ────────────────────────────────
+//  كل ضغطة FIGHT تطلب من Flutter خصم تيكت واحد.
+//  Flutter يرد عبر window.onTicketResult(true/false)
+// ============================================================
+
+// ============================================================
+//  Flutter Bridge — استقبال التيكتات من Flutter
+//  يحل محل نظام التيكتات الداخلي تماماً
+// ============================================================
+
+// دالة إرسال رسالة لـ Flutter
+function sendToFlutter(type, payload) {
+    try {
+        const msg = JSON.stringify(Object.assign({ type: type }, payload || {}));
+        if (window.AgainBridge && window.AgainBridge.postMessage) {
+            window.AgainBridge.postMessage(msg);
+        } else if (window.flutter_inappwebview) {
+            window.flutter_inappwebview.callHandler('AgainBridge', msg);
+        }
+    } catch (e) {}
+}
+
+// طلب خصم تيكت من Flutter
+function requestSpendTicket() {
+    sendToFlutter('spendTicket', { amount: 1 });
+}
+
+// رسالة تنبيه صغيرة (مثل: تحتاج تذكرة)
+let notice = { text: "", t: 0, life: 0 };
+function showNotice(txt) {
+    notice.text = txt;
+    notice.t = 0;
+    notice.life = 1;
+}
+
+// متغير انتظار رد Flutter
+let _waitingForTicketResult = false;
+// الإجراء المؤجل بعد الحصول على موافقة التيكت
+let _pendingFightAction = null;
+
+// Flutter يستدعي هذه الدالة ليخبرنا بنتيجة طلب التيكت
+window.onTicketResult = function(ok) {
+    _waitingForTicketResult = false;
+    if (ok) {
+        // تم خصم التيكت — نفّذ الإجراء المؤجل
+        if (_pendingFightAction) {
+            _pendingFightAction();
+            _pendingFightAction = null;
+        }
+    } else {
+        // لا يوجد تيكتات كافية
+        showNotice("You need 1 🎟️ to fight!");
+        sfxError();
+        _pendingFightAction = null;
+    }
+};
+
+// Flutter يخبرنا برصيد التيكتات (اختياري)
+window.onFlutterTicketUpdate = function(balance) {
+    // يمكن استخدامه لتحديث عرض الرصيد مستقبلاً
+};
+
+// ============================================================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// ---- Virtual resolution (portrait). We scale to fit screen. ----
+const VW = 480, VH = 800;
+let scale = 1;
+
+function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    scale = Math.min(w / VW, h / VH);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width  = Math.round(VW * scale * dpr);
+    canvas.height = Math.round(VH * scale * dpr);
+    canvas.style.width  = (VW * scale) + "px";
+    canvas.style.height = (VH * scale) + "px";
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+
+// ------------------------------------------------------------
+//  STATE
+// ------------------------------------------------------------
+const STATE = { MENU:"MENU", ROLLING:"ROLLING", BATTLE:"BATTLE",
+                WIN:"WIN", LOSS:"LOSS", CASHOUT:"CASHOUT" };
+let state = STATE.MENU;
+
+let stage = 1;
+let bankedCoins = 0;
+let playerPower = 0;
+let monsterPower = 0;
+let lastWin = false;
+let cashedOut = 0;
+
+// judgement text pop
+let judge = { text: "", color: "#fff", t: 0, life: 0 };
+
+// persistence (best score only — tickets come from Flutter)
+let bestScore = 0, lifetimeCoins = 0;
+try {
+    bestScore = parseInt(localStorage.getItem("cmg_best") || "0", 10) || 0;
+    lifetimeCoins = parseInt(localStorage.getItem("cmg_life") || "0", 10) || 0;
+} catch (e) {}
+
+function save() {
+    try {
+        localStorage.setItem("cmg_best", String(bestScore));
+        localStorage.setItem("cmg_life", String(lifetimeCoins));
+    } catch (e) {}
+}
+
+// ------------------------------------------------------------
+//  GAME MATH
+// ------------------------------------------------------------
+function randRange(a, b) { return a + Math.random() * (b - a); }
+function randInt(a, b) { return Math.floor(randRange(a, b + 1)); }
+
+function successRate(s) {
+    return Math.max(0.30, 0.92 - (s - 1) * 0.06);
+}
+function monsterBase(s) { return 10 + (s - 1) * 8; }
+
+let margin = 0;
+
+function rollBattle(s) {
+    const p = successRate(s);
+    monsterPower = Math.round(monsterBase(s) * randRange(0.85, 1.30));
+    const didWin = Math.random() < p;
+    if (didWin) {
+        playerPower = monsterPower + randInt(1, 15);
+    } else {
+        playerPower = Math.max(1, monsterPower - randInt(1, 15));
+        if (playerPower >= monsterPower) monsterPower = playerPower + 1;
+    }
+    lastWin = playerPower > monsterPower;
+    margin = playerPower - monsterPower;
+    return lastWin;
+}
+function coinsForStage(s) { return 10 * s; }
+
+function computeJudgement() {
+    if (margin >= 12) {
+        return { text: "PERFECT!", color: "#f6c453" };
+    } else if (margin >= 6) {
+        return { text: "GREAT!", color: "#53bf9d" };
+    } else if (margin >= 1) {
+        return { text: "GOOD", color: "#8ecae6" };
+    } else if (margin >= -6) {
+        return { text: "BAD…", color: "#f6a935" };
+    } else {
+        return { text: "TERRIBLE!", color: "#e94560" };
+    }
+}
+function popJudge() {
+    const j = computeJudgement();
+    judge.text = j.text;
+    judge.color = j.color;
+    judge.t = 0;
+    judge.life = 1;
+}
+
+// ------------------------------------------------------------
+//  MONSTER APPEARANCE
+// ------------------------------------------------------------
+const MONSTER_COLORS = [
+    ["#ff8fab","#ffb3c6"], ["#8ecae6","#bde0fe"], ["#a0e7a0","#caffbf"],
+    ["#ffd6a5","#ffe8cc"], ["#c8b6ff","#e5d4ff"], ["#ffadad","#ffd6d6"],
+    ["#9bf6ff","#caf8ff"], ["#fdffb6","#fdffcf"]
+];
+let monsterStyle = { c: MONSTER_COLORS[0], horns: 2, spots: 3 };
+function newMonsterStyle() {
+    monsterStyle = {
+        c: MONSTER_COLORS[randInt(0, MONSTER_COLORS.length - 1)],
+        horns: randInt(0, 3),
+        spots: randInt(2, 5)
+    };
+}
+
+// ------------------------------------------------------------
+//  WEB-AUDIO SFX
+// ------------------------------------------------------------
+let audioOK = true;
+let actx = null;
+function beep(freq, dur, type, vol) {
+    if (!audioOK) return;
+    try {
+        if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = type || "sine";
+        o.frequency.value = freq;
+        g.gain.value = vol || 0.06;
+        o.connect(g); g.connect(actx.destination);
+        const t = actx.currentTime;
+        o.start(t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.stop(t + dur);
+    } catch (e) {}
+}
+function sfxClick()  { beep(440, 0.08, "square", 0.05); }
+function sfxWhoosh() { beep(300, 0.18, "sawtooth", 0.04); }
+function sfxSlash()  { beep(520, 0.10, "square", 0.05); setTimeout(()=>beep(760,0.10,"square",0.05),60); }
+function sfxWin()    { beep(660, 0.10, "sine", 0.07); setTimeout(()=>beep(880,0.14,"sine",0.07),90); }
+function sfxCoin()   { beep(1046, 0.06, "square", 0.05); }
+function sfxLose()   { beep(220, 0.25, "sawtooth", 0.07); setTimeout(()=>beep(140,0.3,"sawtooth",0.07),120); }
+function sfxError()  { beep(180, 0.18, "square", 0.06); }
+
+// ------------------------------------------------------------
+//  PARTICLES
+// ------------------------------------------------------------
+let particles = [];
+function spawnParticles(x, y, kind) {
+    const n = kind === "coin" ? 18 : 22;
+    for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = randRange(1, 5);
+        particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - (kind === "coin" ? 2 : 0),
+            life: 1, kind,
+            r: randRange(4, 9),
+            rot: Math.random() * Math.PI
+        });
+    }
+}
+function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy;
+        p.vy += 0.15;
+        p.life -= dt * 1.2;
+        p.rot += 0.15;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+}
+function drawParticles() {
+    for (const p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        if (p.kind === "coin") {
+            ctx.fillStyle = "#f6c453";
+            ctx.strokeStyle = "#d99a1c";
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else if (p.kind === "heart") {
+            ctx.fillStyle = "#ff6b9d";
+            drawHeart(0, 0, p.r);
+        } else if (p.kind === "star") {
+            ctx.fillStyle = "#fff3b0";
+            drawStar(0, 0, p.r, p.r * 0.5, 5);
+        } else if (p.kind === "spark") {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-p.r, 0); ctx.lineTo(p.r, 0); ctx.stroke();
+        } else {
+            ctx.fillStyle = "#7b5cff";
+            ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+function drawHeart(x, y, s) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.3);
+    ctx.bezierCurveTo(x, y, x - s, y - s * 0.3, x - s, y - s * 0.6);
+    ctx.bezierCurveTo(x - s, y - s * 1.1, x, y - s * 1.1, x, y - s * 0.6);
+    ctx.bezierCurveTo(x, y - s * 1.1, x + s, y - s * 1.1, x + s, y - s * 0.6);
+    ctx.bezierCurveTo(x + s, y - s * 0.3, x, y, x, y + s * 0.3);
+    ctx.fill();
+}
+function drawStar(cx, cy, outer, inner, points) {
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+        const r = i % 2 === 0 ? outer : inner;
+        const a = (Math.PI / points) * i - Math.PI / 2;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+}
+
+// ------------------------------------------------------------
+//  BUTTONS
+// ------------------------------------------------------------
+let buttons = [];
+function addButton(id, x, y, w, h, label, color, textColor) {
+    buttons.push({ id, x, y, w, h, label, color: color || "#e94560",
+                   textColor: textColor || "#fff", scaleP: 0 });
+}
+function drawButtons() {
+    for (const b of buttons) {
+        const pop = 1 + b.scaleP * 0.06;
+        ctx.save();
+        ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+        ctx.scale(pop, pop);
+        ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
+        roundRect(b.x, b.y + 5, b.w, b.h, 16);
+        ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fill();
+        roundRect(b.x, b.y, b.w, b.h, 16);
+        ctx.fillStyle = b.color; ctx.fill();
+        ctx.fillStyle = b.textColor;
+        ctx.font = "bold 24px -apple-system, Segoe UI, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
+        ctx.restore();
+        if (b.scaleP > 0) b.scaleP = Math.max(0, b.scaleP - 0.08);
+    }
+}
+function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+}
+
+// ------------------------------------------------------------
+//  INPUT
+// ------------------------------------------------------------
+function pointerPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+    return { x: cx / scale, y: cy / scale };
+}
+function handleTap(e) {
+    e.preventDefault();
+    if (actx && actx.state === "suspended") actx.resume();
+    const p = pointerPos(e);
+    for (const b of buttons) {
+        if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+            b.scaleP = 1;
+            sfxClick();
+            onButton(b.id);
+            return;
+        }
+    }
+}
+canvas.addEventListener("mousedown", handleTap);
+canvas.addEventListener("touchstart", handleTap, { passive: false });
+
+// ------------------------------------------------------------
+//  ACTIONS / STATE MACHINE
+// ------------------------------------------------------------
+let anim = { t: 0, revealP: 0, revealM: 0, shake: 0, clash: 0, judged: false };
+
+function startRun() {
+    stage = 1;
+    bankedCoins = 0;
+    beginRoll();
+}
+function beginRoll() {
+    newMonsterStyle();
+    rollBattle(stage);
+    anim.t = 0; anim.revealP = 0; anim.revealM = 0; anim.clash = 0; anim.shake = 0; anim.judged = false;
+    judge.life = 0;
+    state = STATE.ROLLING;
+    sfxWhoosh();
+}
+
+// beginBattle — الآن يطلب تيكتاً من Flutter أولاً
+function beginBattle() {
+    // إذا كنا ننتظر رد Flutter — لا تفعل شيئاً
+    if (_waitingForTicketResult) return;
+
+    _waitingForTicketResult = true;
+    // الإجراء الذي سينفَّذ بعد موافقة Flutter
+    _pendingFightAction = function() {
+        state = STATE.BATTLE;
+        anim.t = 0;
+        sfxSlash();
+        // Judgement pops right when FIGHT is pressed
+        popJudge();
+    };
+    // طلب التيكت من Flutter
+    requestSpendTicket();
+}
+
+function resolveBattle() {
+    anim.shake = 12;
+    if (lastWin) {
+        state = STATE.WIN;
+        bankedCoins += coinsForStage(stage);
+        sfxWin();
+        spawnParticles(VW * 0.35, 340, "star");
+        spawnParticles(VW * 0.35, 340, "heart");
+        spawnParticles(VW * 0.5, 300, "spark");
+        for (let i = 0; i < 8; i++) setTimeout(() => { spawnParticles(240, 560, "coin"); sfxCoin(); }, i * 60);
+    } else {
+        state = STATE.LOSS;
+        bankedCoins = 0;
+        sfxLose();
+        spawnParticles(VW * 0.65, 340, "dark");
+        // إخبار Flutter بالخسارة
+        sendToFlutter('gameResult', { win: false, score: 0 });
+    }
+}
+function nextStage() {
+    stage++;
+    beginRoll();
+}
+function cashOut() {
+    cashedOut = bankedCoins;
+    lifetimeCoins += bankedCoins;
+    if (bankedCoins > bestScore) bestScore = bankedCoins;
+    save();
+    state = STATE.CASHOUT;
+    spawnParticles(240, 400, "coin");
+    // إخبار Flutter بسحب الجوائز
+    sendToFlutter('cashout', { score: cashedOut });
+}
+function toMenu() { state = STATE.MENU; }
+
+function onButton(id) {
+    switch (id) {
+        case "start":  startRun(); break;
+        case "fight":  beginBattle(); break;   // ← الآن يطلب تيكتاً من Flutter
+        case "next":   nextStage(); break;
+        case "giveup": cashOut(); break;
+        case "menu":   toMenu(); break;
+        case "retry":  startRun(); break;
+        case "mute":   audioOK = !audioOK; break;
+    }
+}
+
+// ------------------------------------------------------------
+//  DRAW HELPERS
+// ------------------------------------------------------------
+function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, VH);
+    g.addColorStop(0, "#241b47");
+    g.addColorStop(1, "#12122a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VW, VH);
+    for (let i = 0; i < 3; i++) {
+        const t = performance.now() / 2000 + i * 2;
+        const gx = VW / 2 + Math.cos(t) * 120;
+        const gy = 260 + Math.sin(t * 0.8) * 80 + i * 30;
+        const rg = ctx.createRadialGradient(gx, gy, 0, gx, gy, 140);
+        rg.addColorStop(0, "rgba(120,90,255,0.10)");
+        rg.addColorStop(1, "rgba(120,90,255,0)");
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, VW, VH);
+    }
+}
+
+function drawTopBar() {
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.fillRect(0, 0, VW, 64);
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 20px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#53bf9d";
+    ctx.fillText("Stage " + stage, 16, 32);
+    ctx.textAlign = "center";
+    ctx.font = "bold 20px -apple-system, Segoe UI, sans-serif";
+    ctx.fillStyle = "#f6c453";
+    ctx.fillText("🪙 " + bankedCoins, VW / 2, 32);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "14px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("Best " + bestScore, VW - 16, 32);
+}
+
+function bounce(amp, speed) { return Math.sin(performance.now() / speed) * amp; }
+
+function drawMonster(x, y, sizeScale, defeated) {
+    const s = 90 * sizeScale;
+    const by = defeated ? 0 : bounce(6, 500);
+    ctx.save();
+    ctx.translate(x, y + by);
+
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath();
+    ctx.ellipse(0, s * 0.95, s * 0.7, s * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (defeated) { ctx.rotate(0.4); ctx.globalAlpha = 0.6; }
+
+    ctx.fillStyle = monsterStyle.c[0];
+    for (let i = 0; i < monsterStyle.horns; i++) {
+        const hx = -s * 0.5 + (monsterStyle.horns === 1 ? s * 0.5 : (i * s) / (monsterStyle.horns - 1 || 1));
+        ctx.beginPath();
+        ctx.moveTo(hx - 8, -s * 0.75);
+        ctx.lineTo(hx, -s * 1.05);
+        ctx.lineTo(hx + 8, -s * 0.75);
+        ctx.closePath(); ctx.fill();
+    }
+
+    const bg = ctx.createLinearGradient(0, -s, 0, s);
+    bg.addColorStop(0, monsterStyle.c[1]);
+    bg.addColorStop(1, monsterStyle.c[0]);
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(0, 0, s, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    for (let i = 0; i < monsterStyle.spots; i++) {
+        const a = (i / monsterStyle.spots) * Math.PI * 2 + 0.5;
+        const sx = Math.cos(a) * s * 0.5, sy = Math.sin(a) * s * 0.5;
+        ctx.beginPath(); ctx.arc(sx, sy, s * 0.1, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = "rgba(255,120,150,0.5)";
+    ctx.beginPath(); ctx.arc(-s * 0.42, s * 0.18, s * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(s * 0.42, s * 0.18, s * 0.16, 0, Math.PI * 2); ctx.fill();
+
+    const blink = (Math.floor(performance.now() / 300) % 12 === 0) && !defeated;
+    ctx.fillStyle = "#2b2b3a";
+    if (defeated) {
+        ctx.strokeStyle = "#2b2b3a"; ctx.lineWidth = 4;
+        for (const ex of [-s * 0.3, s * 0.3]) {
+            ctx.beginPath();
+            ctx.moveTo(ex - 8, -s * 0.15); ctx.lineTo(ex + 8, -s * 0.05);
+            ctx.moveTo(ex + 8, -s * 0.15); ctx.lineTo(ex - 8, -s * 0.05);
+            ctx.stroke();
+        }
+    } else if (blink) {
+        ctx.strokeStyle = "#2b2b3a"; ctx.lineWidth = 4;
+        for (const ex of [-s * 0.3, s * 0.3]) {
+            ctx.beginPath(); ctx.moveTo(ex - 10, -s * 0.1); ctx.lineTo(ex + 10, -s * 0.1); ctx.stroke();
+        }
+    } else {
+        for (const ex of [-s * 0.3, s * 0.3]) {
+            ctx.beginPath(); ctx.arc(ex, -s * 0.12, s * 0.15, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.beginPath(); ctx.arc(ex + 4, -s * 0.16, s * 0.05, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#2b2b3a";
+        }
+    }
+
+    ctx.strokeStyle = "#2b2b3a"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath();
+    if (defeated) {
+        ctx.arc(0, s * 0.45, s * 0.18, Math.PI, Math.PI * 2);
+    } else {
+        ctx.arc(0, s * 0.25, s * 0.22, 0.15 * Math.PI, 0.85 * Math.PI);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+// -------- WARRIOR HERO with sword & shield --------
+function drawHero(x, y, defeated, swinging) {
+    const s = 62;
+    const by = defeated ? 0 : bounce(5, 420);
+    ctx.save();
+    ctx.translate(x, y + by);
+
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath();
+    ctx.ellipse(0, s * 1.15, s * 0.75, s * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (defeated) { ctx.rotate(-0.55); ctx.globalAlpha = 0.65; }
+
+    ctx.save();
+    ctx.translate(s * 0.55, -s * 0.1);
+    const swing = swinging ? Math.sin(Math.min(1, anim.clash / 40) * Math.PI) : 0;
+    ctx.rotate(-0.5 - swing * 1.2);
+    const blade = ctx.createLinearGradient(0, 0, 0, -s * 1.5);
+    blade.addColorStop(0, "#e8eef5");
+    blade.addColorStop(1, "#ffffff");
+    ctx.fillStyle = blade;
+    ctx.strokeStyle = "#b9c4d0";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-6, 0);
+    ctx.lineTo(6, 0);
+    ctx.lineTo(4, -s * 1.35);
+    ctx.lineTo(0, -s * 1.5);
+    ctx.lineTo(-4, -s * 1.35);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f6c453";
+    roundRect(-14, 0, 28, 8, 3); ctx.fill();
+    ctx.fillStyle = "#7a4a24";
+    roundRect(-4, 8, 8, 20, 3); ctx.fill();
+    ctx.fillStyle = "#f6c453";
+    ctx.beginPath(); ctx.arc(0, 30, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#4a3b6b";
+    roundRect(-s * 0.4, s * 0.55, s * 0.32, s * 0.55, 6); ctx.fill();
+    roundRect(s * 0.08, s * 0.55, s * 0.32, s * 0.55, 6); ctx.fill();
+    ctx.fillStyle = "#3a2e52";
+    roundRect(-s * 0.44, s * 1.0, s * 0.4, s * 0.18, 5); ctx.fill();
+    roundRect(s * 0.04, s * 1.0, s * 0.4, s * 0.18, 5); ctx.fill();
+
+    const armor = ctx.createLinearGradient(0, -s * 0.4, 0, s * 0.7);
+    armor.addColorStop(0, "#8ec5ff");
+    armor.addColorStop(1, "#3b6fd4");
+    ctx.fillStyle = armor;
+    roundRect(-s * 0.55, -s * 0.15, s * 1.1, s * 0.8, s * 0.28); ctx.fill();
+    ctx.fillStyle = "#f6c453";
+    drawStar(0, s * 0.2, s * 0.2, s * 0.09, 5);
+    ctx.fillStyle = "#7a4a24";
+    ctx.fillRect(-s * 0.55, s * 0.5, s * 1.1, s * 0.12);
+
+    ctx.save();
+    ctx.translate(-s * 0.62, s * 0.15);
+    ctx.fillStyle = "#c0392b";
+    ctx.strokeStyle = "#f6c453";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.32);
+    ctx.lineTo(s * 0.28, -s * 0.2);
+    ctx.lineTo(s * 0.28, s * 0.18);
+    ctx.lineTo(0, s * 0.4);
+    ctx.lineTo(-s * 0.28, s * 0.18);
+    ctx.lineTo(-s * 0.28, -s * 0.2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f6c453";
+    ctx.beginPath(); ctx.arc(0, 0, s * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#ffd9b3";
+    ctx.beginPath(); ctx.arc(0, -s * 0.4, s * 0.34, 0, Math.PI * 2); ctx.fill();
+    const helm = ctx.createLinearGradient(0, -s * 0.85, 0, -s * 0.3);
+    helm.addColorStop(0, "#aab7c4");
+    helm.addColorStop(1, "#6b7885");
+    ctx.fillStyle = helm;
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.42, s * 0.36, Math.PI, 0);
+    ctx.lineTo(s * 0.36, -s * 0.42);
+    ctx.lineTo(-s * 0.36, -s * 0.42);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#8a97a4";
+    ctx.fillRect(-3, -s * 0.55, 6, s * 0.28);
+    ctx.fillStyle = "#e94560";
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.82);
+    ctx.quadraticCurveTo(s * 0.2, -s * 1.1, 0, -s * 1.15);
+    ctx.quadraticCurveTo(-s * 0.12, -s * 0.95, 0, -s * 0.82);
+    ctx.fill();
+
+    ctx.fillStyle = "#1e293b";
+    if (defeated) {
+        ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 4;
+        for (const ex of [-s * 0.14, s * 0.14]) {
+            ctx.beginPath();
+            ctx.moveTo(ex - 6, -s * 0.42); ctx.lineTo(ex + 6, -s * 0.34);
+            ctx.moveTo(ex + 6, -s * 0.42); ctx.lineTo(ex - 6, -s * 0.34);
+            ctx.stroke();
+        }
+    } else {
+        for (const ex of [-s * 0.14, s * 0.14]) {
+            ctx.beginPath(); ctx.arc(ex, -s * 0.38, s * 0.055, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.strokeStyle = "#b5651d"; ctx.lineWidth = 3; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(-s * 0.08, -s * 0.24); ctx.lineTo(s * 0.08, -s * 0.24); ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+function drawPowerNumber(x, y, value, reveal, color, isWinner, shown) {
+    ctx.save();
+    ctx.translate(x, y);
+    const shownVal = Math.round(value * reveal);
+    const pulse = (isWinner && shown) ? 1 + Math.sin(performance.now() / 120) * 0.08 : 1;
+    ctx.scale(pulse, pulse);
+
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    roundRect(-58, -34, 116, 68, 16); ctx.fill();
+    if (isWinner && shown) { ctx.shadowColor = color; ctx.shadowBlur = 22; }
+    ctx.fillStyle = (isWinner && shown) ? color : "rgba(255,255,255,0.15)";
+    roundRect(-56, -32, 112, 64, 14); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 40px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(shownVal, 0, 2);
+    ctx.restore();
+}
+
+function drawTitle(text, y, color, size) {
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "bold " + (size || 34) + "px -apple-system, Segoe UI, sans-serif";
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.fillText(text, VW / 2 + 2, y + 2);
+    ctx.fillStyle = color || "#fff";
+    ctx.fillText(text, VW / 2, y);
+}
+
+// -------- JUDGEMENT TEXT POP --------
+function drawJudge() {
+    if (judge.life <= 0) return;
+    judge.t += 0.03;
+    judge.life -= 0.012;
+    const inScale = judge.t < 0.25 ? judge.t / 0.25 : 1;
+    const settle = 1 + Math.max(0, (0.25 - judge.t)) * 1.2;
+    const sc = inScale * settle;
+    const rise = judge.t * 40;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, judge.life * 1.5));
+    ctx.translate(VW / 2, 220 - rise);
+    ctx.scale(sc, sc);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "900 52px -apple-system, Segoe UI, sans-serif";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.strokeText(judge.text, 0, 0);
+    ctx.fillStyle = judge.color;
+    ctx.fillText(judge.text, 0, 0);
+    ctx.restore();
+}
+
+// -------- NOTICE POP (مثل: You need 1 ticket) --------
+function drawNotice() {
+    if (notice.life <= 0) return;
+    notice.t += 0.02;
+    notice.life -= 0.01;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, notice.life * 1.5));
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "bold 22px -apple-system, Segoe UI, sans-serif";
+    const w = ctx.measureText(notice.text).width + 40;
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    roundRect(VW / 2 - w / 2, VH - 130, w, 44, 12); ctx.fill();
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText(notice.text, VW / 2, VH - 108);
+    ctx.restore();
+}
+
+// -------- مؤشر "جارٍ معالجة التيكت" --------
+function drawWaitingIndicator() {
+    if (!_waitingForTicketResult) return;
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "bold 18px -apple-system, Segoe UI, sans-serif";
+    const w = 220;
+    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    roundRect(VW / 2 - w / 2, VH - 90, w, 40, 10); ctx.fill();
+    const dots = ".".repeat((Math.floor(performance.now() / 400) % 4));
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText("🎟️ جارٍ التحقق" + dots, VW / 2, VH - 70);
+    ctx.restore();
+}
+
+// ------------------------------------------------------------
+//  SCREEN RENDERERS
+// ------------------------------------------------------------
+function renderMenu() {
+    drawTitle("🐲", 175, "#fff", 74);
+    drawTitle("Cute Monster", 275, "#ff8fab", 40);
+    drawTitle("Gauntlet", 320, "#8ecae6", 40);
+    drawMonster(VW / 2 - 70, 470, 0.8, false);
+    drawHero(VW / 2 + 80, 470, false, false);
+
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "16px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Slay monsters, bank coins, push your luck!", VW / 2, 590);
+    ctx.fillStyle = "#f6c453";
+    ctx.font = "15px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("🏆 Best: " + bestScore + "   ·   Lifetime 🪙 " + lifetimeCoins, VW / 2, 624);
+
+    addButton("start", VW / 2 - 110, 660, 220, 60, "START", "#e94560");
+    addButton("mute", VW - 52, 12, 40, 40, audioOK ? "🔊" : "🔇", "rgba(255,255,255,0.12)");
+}
+
+function renderRolling() {
+    drawTopBar();
+    drawTitle("A wild monster appears!", 150, "#fff", 24);
+    drawMonster(VW * 0.5 - 70, 300, 1, false);
+    drawHero(VW * 0.5 + 90, 320, false, false);
+
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "16px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Ready your blade, warrior…", VW / 2, 590);
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "14px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("Each FIGHT costs 1 🎟️", VW / 2, 618);
+
+    // زر FIGHT — لونه يتغير عند انتظار الرد
+    const fightColor = _waitingForTicketResult ? "#5a5470" : "#53bf9d";
+    addButton("fight", VW / 2 - 130, 650, 260, 66, "⚔ FIGHT (1🎟️)", fightColor);
+    addButton("mute", VW - 52, 12, 40, 40, audioOK ? "🔊" : "🔇", "rgba(255,255,255,0.12)");
+}
+
+function renderBattle() {
+    drawTopBar();
+    drawTitle("⚔ Battle!", 130, "#fff", 26);
+
+    anim.revealM = Math.min(1, anim.revealM + 0.06);
+    if (anim.revealM >= 1) anim.revealP = Math.min(1, anim.revealP + 0.06);
+
+    const clashOffset = anim.clash;
+    drawMonster(VW * 0.5 - 90 + (lastWin ? clashOffset : -clashOffset), 300, 1, false);
+    drawHero(VW * 0.5 + 90 - (lastWin ? clashOffset : -clashOffset), 320, false, true);
+
+    drawTitle("VS", 300, "#e94560", 30);
+
+    const bothShown = anim.revealP >= 1 && anim.revealM >= 1;
+    drawPowerNumber(VW * 0.5 - 90, 460, monsterPower, anim.revealM, "#ff8fab", bothShown && !lastWin, bothShown);
+    drawPowerNumber(VW * 0.5 + 90, 460, playerPower, anim.revealP, "#3b82f6", bothShown && lastWin, bothShown);
+
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "15px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Monster", VW * 0.5 - 90, 515);
+    ctx.fillText("You", VW * 0.5 + 90, 515);
+
+    if (bothShown) {
+        anim.t += 1;
+        anim.clash = Math.min(70, anim.clash + 6);
+        if (anim.t > 45) resolveBattle();
+    }
+}
+
+function renderWin() {
+    drawTopBar();
+    drawTitle("🎉 Victory!", 150, "#53bf9d", 40);
+    drawMonster(VW * 0.5 - 90, 320, 1, true);
+    drawHero(VW * 0.5 + 90, 340, false, false);
+
+    drawTitle("+" + coinsForStage(stage) + " 🪙", 470, "#f6c453", 34);
+    ctx.fillStyle = "#eaeaea";
+    ctx.font = "18px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Banked: " + bankedCoins + " coins", VW / 2, 512);
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "15px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("Push on for more… or cash out safely?", VW / 2, 560);
+
+    addButton("next",   VW / 2 - 200, 660, 190, 66, "NEXT ➜", "#53bf9d");
+    addButton("giveup", VW / 2 + 10,  660, 190, 66, "CASH OUT", "#f6a935");
+}
+
+function renderLoss() {
+    drawTopBar();
+    drawTitle("💀 Defeated!", 170, "#e94560", 40);
+    drawMonster(VW * 0.5 - 90, 340, 1.05, false);
+    drawHero(VW * 0.5 + 90, 350, true, false);
+
+    ctx.fillStyle = "#ff8fab";
+    ctx.font = "20px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("The monster gobbled your coins!", VW / 2, 500);
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "16px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("You reached Stage " + stage, VW / 2, 535);
+    ctx.fillText("All banked coins lost. Start again from Stage 1.", VW / 2, 562);
+
+    addButton("retry", VW / 2 - 110, 640, 220, 64, "TRY AGAIN", "#e94560");
+    addButton("menu",  VW / 2 - 110, 716, 220, 54, "MENU", "rgba(255,255,255,0.14)");
+}
+
+function renderCashout() {
+    drawTopBar();
+    drawTitle("💰 Cashed Out!", 200, "#f6c453", 38);
+    drawHero(VW / 2, 370, false, false);
+    drawTitle(cashedOut + " 🪙 secured!", 490, "#53bf9d", 32);
+    ctx.fillStyle = "#a9b4c2";
+    ctx.font = "16px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Reached Stage " + stage + " · Best " + bestScore, VW / 2, 535);
+    ctx.fillText("Lifetime coins: " + lifetimeCoins, VW / 2, 562);
+
+    addButton("retry", VW / 2 - 110, 630, 220, 64, "PLAY AGAIN", "#53bf9d");
+    addButton("menu",  VW / 2 - 110, 706, 220, 54, "MENU", "rgba(255,255,255,0.14)");
+}
+
+// ------------------------------------------------------------
+//  MAIN LOOP
+// ------------------------------------------------------------
+let lastTime = performance.now();
+function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    buttons = [];
+
+    let sx = 0, sy = 0;
+    if (anim.shake > 0) {
+        sx = (Math.random() - 0.5) * anim.shake;
+        sy = (Math.random() - 0.5) * anim.shake;
+        anim.shake *= 0.85;
+        if (anim.shake < 0.4) anim.shake = 0;
+    }
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    drawBackground();
+
+    switch (state) {
+        case STATE.MENU:    renderMenu(); break;
+        case STATE.ROLLING: renderRolling(); break;
+        case STATE.BATTLE:  renderBattle(); break;
+        case STATE.WIN:     renderWin(); break;
+        case STATE.LOSS:    renderLoss(); break;
+        case STATE.CASHOUT: renderCashout(); break;
+    }
+
+    updateParticles(dt);
+    drawParticles();
+    drawJudge();
+    drawNotice();
+    drawWaitingIndicator(); // ← مؤشر انتظار رد Flutter
+    drawButtons();
+    ctx.restore();
+
+    requestAnimationFrame(loop);
+}
+
+resize();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
