@@ -40,14 +40,19 @@ class _AscendingSquareScreenWrapperState
       final type = data['type'] as String?;
 
       if (type == 'spendTicket') {
-        // JS يطلب خصم تيكت — نتحقق من Flutter
+        // JS فعّل ticketArmed مباشرة — نخصم من Flutter في الخلفية
+        // إذا فشل: نستدعي window.notifyNoTickets() لإلغاء التفعيل
         final amount = (data['amount'] as num?)?.toInt() ?? 1;
         final ok = ref
             .read(ticketProvider.notifier)
             .spendTickets(amount, widget.game.nameAr);
-        // نُرجع النتيجة للـ JS
-        _webCtrl?.evaluateJavascript(source: 'window.onTicketResult($ok);');
-        if (!ok) _showSnack('رصيد التيكتات غير كافٍ! 🎟️');
+        if (!ok) {
+          // رصيد غير كافٍ: أخبر JS ليُلغي ticketArmed ويعرض التنبيه
+          _webCtrl?.evaluateJavascript(
+              source: 'window.notifyNoTickets();');
+          _showSnack('رصيد التيكتات غير كافٍ! 🎟️');
+        }
+        // عند النجاح: لا نرسل شيئاً — اللعبة سبق فعّلت ticketArmed
       } else if (type == 'cashout') {
         // اللاعب سحب نقاطه بأمان
         final score = (data['score'] as num?)?.toInt() ?? 0;

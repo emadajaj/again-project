@@ -72,23 +72,25 @@
     font-size: 18px; cursor: pointer; color: #fff;
   }
 
-  #bottomBtns {
-    position: absolute;
-    bottom: 40px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 6;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    pointer-events: none;
-    width: max-content;
-    max-width: 92vw;
-    flex-wrap: wrap;
-  }
+  /* ===== حاوية الأزرار السفلية ===== */
+#bottomBtns{
+  position:absolute;
+  bottom:40px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:6;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:center;
+  gap:14px;
+  pointer-events:none;
+  width:max-content;
+  max-width:92vw;
+  flex-wrap:wrap;
+}
 
+  /* ===== زر 1Ticket ===== */
   #ticketBtn {
     pointer-events: auto;
     background: linear-gradient(135deg, #ffcf5c, #ff9d3c);
@@ -107,18 +109,12 @@
     box-shadow: 0 6px 20px rgba(52, 209, 122, 0.5);
     animation: ticketPulse 1s ease-in-out infinite;
   }
-  #ticketBtn.waiting {
-    background: linear-gradient(135deg, #7a7488, #5a5470);
-    color: rgba(255,255,255,0.7);
-    box-shadow: none;
-    cursor: wait;
-    animation: none;
-  }
   @keyframes ticketPulse {
     0%, 100% { transform: scale(1); }
     50% { transform: scale(1.06); }
   }
 
+  /* ===== زر Cash Out ===== */
   #cashoutBtn {
     pointer-events: auto;
     background: linear-gradient(135deg, #f6c453, #f6a935);
@@ -139,23 +135,18 @@
     opacity: 0.55;
   }
 
-  #noTicketsMsg {
-    position: absolute;
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    background: rgba(30,25,50,0.97);
-    color: #fff;
-    padding: 28px 32px;
-    border-radius: 20px;
-    text-align: center;
-    z-index: 20;
-    font-size: clamp(16px, 4.5vw, 20px);
-    font-weight: 700;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-    max-width: 80vw;
-    line-height: 1.7;
+  /* ===== شاشة لا تيكتات كافية ===== */
+  #noTicketsOverlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(40, 36, 55, 0.92);
+    z-index: 20; color: #fff; text-align: center; padding: 30px;
   }
-  #noTicketsMsg .emoji { font-size: 2.5em; margin-bottom: 8px; }
+  #noTicketsOverlay .nt-icon { font-size: 64px; margin-bottom: 12px; }
+  #noTicketsOverlay .nt-title { font-size: clamp(22px, 6vw, 32px); font-weight: 800; margin-bottom: 8px; }
+  #noTicketsOverlay .nt-sub { font-size: clamp(14px, 4vw, 18px); opacity: 0.8; margin-bottom: 24px; }
+  #noTicketsOverlay .btn { padding: 14px 40px; font-size: clamp(16px, 4.5vw, 20px); }
 </style>
 </head>
 <body>
@@ -170,6 +161,7 @@
     <button id="pauseBtn">II</button>
   </div>
 
+  <!-- الأزرار السفلية: التذكرة + الكاش أوت -->
   <div id="bottomBtns" class="hidden">
     <button id="ticketBtn">🎟️ 1Ticket</button>
     <button id="cashoutBtn" disabled>💰 Cash Out</button>
@@ -193,6 +185,7 @@
     </div>
   </div>
 
+  <!-- شاشة Cash Out -->
   <div id="cashoutScreen" class="overlay hidden">
     <div class="scoreLabel">💰 تم سحب النقاط بأمان!</div>
     <div class="bigScore" id="cashoutScore">0</div>
@@ -211,10 +204,12 @@
     </div>
   </div>
 
-  <div id="noTicketsMsg" class="hidden">
-    <div class="emoji">🎟️</div>
-    رصيدك من التيكتات غير كافٍ!<br>
-    <span style="font-size:0.85em; opacity:0.75;">اشترِ المزيد من التيكتات للمتابعة</span>
+  <!-- شاشة "لا تيكتات كافية" — يستدعيها Flutter عبر window.notifyNoTickets() -->
+  <div id="noTicketsOverlay" class="hidden">
+    <div class="nt-icon">🎟️</div>
+    <div class="nt-title">رصيدك غير كافٍ!</div>
+    <div class="nt-sub">تحتاج تيكت للعب. احصل على المزيد من التيكتات.</div>
+    <button class="btn" id="noTicketsOkBtn">حسناً</button>
   </div>
 </div>
 
@@ -222,94 +217,34 @@
 (function () {
   "use strict";
 
-  // ============================================================
-  //  Flutter Bridge
-  //  الاستراتيجية: نُرسل للـ Bridge إذا كان موجوداً.
-  //  إذا لم يُرد خلال BRIDGE_TIMEOUT ms → نُفعّل مباشرة (standalone mode).
-  //  هذا يضمن أن اللعبة تشتغل سواء فُتحت في Flutter أو في متصفح عادي.
-  // ============================================================
-
-  const BRIDGE_TIMEOUT = 350; // ms — إذا لم يرد Flutter خلال هذا الوقت نُفعّل مباشرة
-
-  let _bridgeWaitTimer = null;
-  let _waitingForBridge = false;
-
-  function hasBridge() {
-    return (
-      (window.AgainBridge && typeof window.AgainBridge.postMessage === "function") ||
-      (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === "function")
-    );
-  }
-
-  function sendToFlutter(type, payload) {
+  // ========================================================
+  // Bridge — يُرسل رسائل لـ Flutter (fire & forget)
+  // ========================================================
+  function notifyFlutter(type, payload) {
     try {
-      const msg = JSON.stringify(Object.assign({ type: type }, payload || {}));
-      if (window.AgainBridge && window.AgainBridge.postMessage) {
-        window.AgainBridge.postMessage(msg);
-      } else if (window.flutter_inappwebview) {
+      var msg = JSON.stringify(Object.assign({ type: type }, payload || {}));
+      if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
         window.flutter_inappwebview.callHandler('AgainBridge', msg);
+      } else if (window.AgainBridge && window.AgainBridge.postMessage) {
+        window.AgainBridge.postMessage(msg);
       }
-    } catch (e) {}
+    } catch (e) { /* صامت */ }
   }
 
-  // طلب خصم تيكت:
-  // إذا Bridge موجود → أرسل وانتظر onTicketResult
-  // إذا لا → فعّل مباشرة (standalone)
-  function requestSpendTicket() {
-    if (hasBridge()) {
-      // وضع Flutter: أرسل وانتظر الرد
-      _waitingForBridge = true;
-      ticketBtn.classList.add("waiting");
-
-      // timeout للحماية — إذا لم يرد Flutter
-      _bridgeWaitTimer = setTimeout(function() {
-        if (_waitingForBridge) {
-          _waitingForBridge = false;
-          ticketBtn.classList.remove("waiting");
-          // نُفعّل مباشرة كـ fallback
-          armTicket();
-        }
-      }, BRIDGE_TIMEOUT);
-
-      sendToFlutter('spendTicket', { amount: 1 });
-    } else {
-      // وضع Standalone: فعّل مباشرة بدون انتظار
-      armTicket();
-    }
-  }
-
-  // Flutter يستدعي هذه الدالة بالنتيجة
-  window.onTicketResult = function(ok) {
-    if (_bridgeWaitTimer) { clearTimeout(_bridgeWaitTimer); _bridgeWaitTimer = null; }
-    _waitingForBridge = false;
-    ticketBtn.classList.remove("waiting");
-
-    if (ok) {
-      armTicket();
-    } else {
-      showNoTicketsMsg();
-    }
-  };
-
-  // Flutter يُرسل رصيد التيكتات (اختياري)
-  window.onFlutterTicketUpdate = function(balance) {
-    // يمكن استخدامه مستقبلاً
-  };
-
-  // تفعيل التيكت (مشترك بين Flutter وStandalone)
-  function armTicket() {
-    ticketArmed = true;
+  // يستدعيها Flutter عندما يفشل خصم التيكت (رصيد غير كافٍ)
+  window.notifyNoTickets = function () {
+    // أعد ضبط حالة زر التيكت
+    ticketArmed = false;
     updateTicketBtn();
-    playSound("tap");
-  }
+    // أظهر شاشة التنبيه
+    document.getElementById('noTicketsOverlay').classList.remove('hidden');
+  };
 
-  function showNoTicketsMsg() {
-    const msg = document.getElementById('noTicketsMsg');
-    msg.classList.remove('hidden');
-    setTimeout(function() { msg.classList.add('hidden'); }, 2500);
-  }
+  document.getElementById('noTicketsOkBtn').addEventListener('click', function () {
+    document.getElementById('noTicketsOverlay').classList.add('hidden');
+  });
 
-  // ============================================================
+  // ========================================================
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
@@ -333,6 +268,7 @@
   window.addEventListener("resize", resize);
   resize();
 
+  // ===== ثوابت اللعبة =====
   const GRAVITY = 2200;
   const SQUARE_SIZE = 46;
   const MIN_STEP_WIDTH = 30;
@@ -355,9 +291,10 @@
   let particles = [];
   let nextStepIndex = 0;
 
+  // ===== حالة زر 1Ticket =====
   let ticketArmed = false;
   const bottomBtns = document.getElementById("bottomBtns");
-  const ticketBtn  = document.getElementById("ticketBtn");
+  const ticketBtn = document.getElementById("ticketBtn");
   const cashoutBtn = document.getElementById("cashoutBtn");
 
   bestScore = parseInt(localStorage.getItem("ascSquareBest") || "0", 10);
@@ -369,26 +306,42 @@
   function makeFirstStep() {
     return { index: 0, x: 0, top: 0, w: FIRST_STEP_WIDTH };
   }
+
   function makeNextStep(prev, index) {
-    const w    = randInt(MIN_STEP_WIDTH, MAX_STEP_WIDTH);
-    const rise = randInt(MIN_STEP_RISE,  MAX_STEP_RISE);
-    return { index, x: prev.x + prev.w, top: prev.top - rise, w };
+    const w = randInt(MIN_STEP_WIDTH, MAX_STEP_WIDTH);
+    const rise = randInt(MIN_STEP_RISE, MAX_STEP_RISE);
+    return {
+      index,
+      x: prev.x + prev.w,
+      top: prev.top - rise,
+      w
+    };
   }
+
   function ensureSteps() {
     const topNeeded = camY - H - MAX_STEP_RISE;
     while (steps.length === 0 || steps[steps.length - 1].top > topNeeded) {
-      if (steps.length === 0) { steps.push(makeFirstStep()); nextStepIndex = 1; }
-      else { const last = steps[steps.length - 1]; steps.push(makeNextStep(last, nextStepIndex++)); }
+      if (steps.length === 0) {
+        steps.push(makeFirstStep());
+        nextStepIndex = 1;
+      } else {
+        const last = steps[steps.length - 1];
+        steps.push(makeNextStep(last, nextStepIndex++));
+      }
     }
     while (steps.length > 200) steps.shift();
   }
 
   function resetGame() {
-    steps = []; nextStepIndex = 0; particles = [];
-    const firstStep = makeFirstStep();
-    steps.push(firstStep); nextStepIndex = 1;
-    const ground = firstStep;
+    steps = [];
+    nextStepIndex = 0;
+    particles = [];
 
+    const firstStep = makeFirstStep();
+    steps.push(firstStep);
+    nextStepIndex = 1;
+
+    const ground = firstStep;
     square = {
       x: ground.x + ground.w / 2 - SQUARE_SIZE / 2,
       y: ground.top - SQUARE_SIZE,
@@ -396,66 +349,68 @@
       onGround: true, angle: 0, angVel: 0, _shake: 0
     };
 
-    startY = square.y; maxHeightReached = square.y;
-    score = 0; landTimer = 0;
+    startY = square.y;
+    maxHeightReached = square.y;
+    score = 0;
+    landTimer = 0;
     camY = square.y - H / 2 + SQUARE_SIZE / 2;
     camX = square.x - W / 2 + SQUARE_SIZE / 2;
 
-    // إلغاء أي طلب bridge معلّق
-    if (_bridgeWaitTimer) { clearTimeout(_bridgeWaitTimer); _bridgeWaitTimer = null; }
-    _waitingForBridge = false;
     ticketArmed = false;
-
     ensureSteps();
     updateHUD();
     updateTicketBtn();
     updateCashoutBtn();
   }
 
+  // ===== إدارة زر 1Ticket =====
   function updateTicketBtn() {
-    // لا نُظهر الزر إذا كنا ننتظر رد Bridge
-    if (_waitingForBridge) {
-      ticketBtn.classList.remove("hidden");
-      ticketBtn.classList.add("waiting");
-      ticketBtn.classList.remove("armed");
-      return;
-    }
-
-    const canRequest =
+    const canArm =
       gameState === STATE.PLAY &&
-      square && square.onGround && landTimer <= 0 && !ticketArmed;
+      square &&
+      square.onGround &&
+      landTimer <= 0 &&
+      !ticketArmed;
 
-    if (canRequest) {
+    if (canArm) {
       ticketBtn.classList.remove("hidden");
       ticketBtn.classList.remove("armed");
-      ticketBtn.classList.remove("waiting");
     } else if (gameState === STATE.PLAY && ticketArmed && square && square.onGround) {
       ticketBtn.classList.remove("hidden");
       ticketBtn.classList.add("armed");
-      ticketBtn.classList.remove("waiting");
     } else {
       ticketBtn.classList.add("hidden");
       ticketBtn.classList.remove("armed");
-      ticketBtn.classList.remove("waiting");
     }
   }
 
+  // ===== إدارة زر Cash Out =====
   function updateCashoutBtn() {
     if (gameState !== STATE.PLAY) return;
     cashoutBtn.textContent = score > 0 ? ("💰 Cash Out (" + score + ")") : "💰 Cash Out";
-    const stable  = square && square.onGround && landTimer <= 0;
+    const stable = square && square.onGround && landTimer <= 0;
     const canCash = score > 0 && stable;
     cashoutBtn.disabled = !canCash;
   }
 
+  // ===== زر 1Ticket: يُفعّل ticketArmed مباشرة (الكود الأصلي الشغّال) =====
   ticketBtn.addEventListener("click", function (e) {
     e.preventDefault();
     if (gameState !== STATE.PLAY || !square) return;
     if (!square.onGround || landTimer > 0) return;
-    if (ticketArmed || _waitingForBridge) return;
-    requestSpendTicket();
+    if (ticketArmed) return;
+
+    // ✅ تفعيل فوري — بدون انتظار رد من Flutter
+    ticketArmed = true;
+    updateTicketBtn();
+    playSound("tap");
+
+    // 📡 إخطار Flutter في الخلفية لخصم التيكت
+    // إذا فشل الخصم: Flutter يستدعي window.notifyNoTickets()
+    notifyFlutter('spendTicket', { amount: 1 });
   });
 
+  // ===== زر Cash Out =====
   cashoutBtn.addEventListener("click", function (e) {
     e.preventDefault();
     if (gameState !== STATE.PLAY || score <= 0) return;
@@ -463,9 +418,10 @@
     cashOut();
   });
 
+  // ===== الإدخال =====
   let dragging = false;
   let dragStart = { x: 0, y: 0 };
-  let dragCur   = { x: 0, y: 0 };
+  let dragCur = { x: 0, y: 0 };
 
   function canDrag() {
     return gameState === STATE.PLAY && square && square.onGround && landTimer <= 0 && ticketArmed;
@@ -502,20 +458,21 @@
     ticketArmed = false;
     updateTicketBtn();
     updateCashoutBtn();
+
     playSound("whoosh");
   }
   function shakeSquare() { if (square) square._shake = 0.18; }
 
-  canvas.addEventListener("mousedown",  onDown);
-  canvas.addEventListener("mousemove",  onMove);
-  window.addEventListener("mouseup",    onUp);
+  canvas.addEventListener("mousedown", onDown);
+  canvas.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
   canvas.addEventListener("touchstart", onDown, { passive: false });
-  canvas.addEventListener("touchmove",  onMove, { passive: false });
-  canvas.addEventListener("touchend",   onUp,   { passive: false });
+  canvas.addEventListener("touchmove", onMove, { passive: false });
+  canvas.addEventListener("touchend", onUp, { passive: false });
 
   function spawnParticles(x, y, color, count) {
     for (let i = 0; i < count; i++) {
-      const a  = Math.random() * Math.PI * 2;
+      const a = Math.random() * Math.PI * 2;
       const sp = 60 + Math.random() * 180;
       particles.push({
         x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
@@ -526,13 +483,14 @@
   }
 
   function landOnStep(s) {
+    const sqCenterX = square.x + SQUARE_SIZE / 2;
     square.y = s.top - SQUARE_SIZE;
     square.vy = 0;
     square.onGround = true;
     square.angle = 0;
     square.angVel = 0;
     landTimer = LAND_DELAY;
-    spawnParticles(square.x + SQUARE_SIZE / 2, s.top, "#ffffff", 8);
+    spawnParticles(sqCenterX, s.top, "#ffffff", 8);
     playSound("tap");
   }
 
@@ -543,34 +501,40 @@
         Math.abs(footY - s.top) <= 1.5 &&
         square.x + SQUARE_SIZE > s.x + 2 &&
         square.x < s.x + s.w - 2
-      ) return true;
+      ) {
+        return true;
+      }
     }
     return false;
   }
 
   function collideSides(prevX, prevY) {
+    const prevLeft = prevX;
     const prevRight = prevX + SQUARE_SIZE;
-    const curLeft   = square.x;
-    const curRight  = square.x + SQUARE_SIZE;
+    const curLeft = square.x;
+    const curRight = square.x + SQUARE_SIZE;
 
     for (const s of steps) {
-      if (square.y + SQUARE_SIZE <= s.top + 2) continue;
+      const overlapsBodyY = square.y + SQUARE_SIZE > s.top + 2;
+      if (!overlapsBodyY) continue;
+
       const nearTopCorner = Math.abs((square.y + SQUARE_SIZE) - s.top) < 18;
       const upKick = nearTopCorner ? CORNER_UP_KICK : WALL_UP_KICK;
 
       if (square.vx > 0 && prevRight <= s.x && curRight >= s.x) {
-        square.x   = s.x - SQUARE_SIZE;
-        square.vx  = -Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
-        square.vy  = Math.min(square.vy, -upKick);
+        square.x = s.x - SQUARE_SIZE;
+        square.vx = -Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
+        square.vy = Math.min(square.vy, -upKick);
         square.angVel = -(4 + Math.random() * 4);
         spawnParticles(s.x, Math.max(square.y + SQUARE_SIZE * 0.5, s.top + 8), "#ffffff", 10);
         playSound("tap");
         return true;
       }
-      if (square.vx < 0 && prevX >= s.x + s.w && curLeft <= s.x + s.w) {
-        square.x   = s.x + s.w;
-        square.vx  = Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
-        square.vy  = Math.min(square.vy, -upKick);
+
+      if (square.vx < 0 && prevLeft >= s.x + s.w && curLeft <= s.x + s.w) {
+        square.x = s.x + s.w;
+        square.vx = Math.max(Math.abs(square.vx) * WALL_BOUNCE, MIN_BOUNCE_X);
+        square.vy = Math.min(square.vy, -upKick);
         square.angVel = 4 + Math.random() * 4;
         spawnParticles(s.x + s.w, Math.max(square.y + SQUARE_SIZE * 0.5, s.top + 8), "#ffffff", 10);
         playSound("tap");
@@ -581,25 +545,34 @@
   }
 
   function moveAir(dt) {
-    const maxMove  = Math.max(Math.abs(square.vx * dt), Math.abs(square.vy * dt));
+    const maxMove = Math.max(
+      Math.abs(square.vx * dt),
+      Math.abs(square.vy * dt)
+    );
     const subSteps = Math.max(1, Math.ceil(maxMove / 8));
-    const sdt      = dt / subSteps;
+    const sdt = dt / subSteps;
 
     for (let i = 0; i < subSteps; i++) {
-      const prevX = square.x, prevY = square.y;
+      const prevX = square.x;
+      const prevY = square.y;
+
       square.vy += GRAVITY * sdt;
-      square.x  += square.vx * sdt;
+      square.x += square.vx * sdt;
       collideSides(prevX, prevY);
-      square.y  += square.vy * sdt;
+      square.y += square.vy * sdt;
 
       let landed = false;
       if (square.vy >= 0) {
         for (const s of steps) {
-          const prevBottom = prevY  + SQUARE_SIZE;
-          const curBottom  = square.y + SQUARE_SIZE;
-          const overlapX   = square.x + SQUARE_SIZE > s.x + 2 && square.x < s.x + s.w - 2;
+          const prevBottom = prevY + SQUARE_SIZE;
+          const curBottom = square.y + SQUARE_SIZE;
+          const overlapX =
+            square.x + SQUARE_SIZE > s.x + 2 &&
+            square.x < s.x + s.w - 2;
           if (overlapX && prevBottom <= s.top && curBottom >= s.top) {
-            landOnStep(s); landed = true; break;
+            landOnStep(s);
+            landed = true;
+            break;
           }
         }
       }
@@ -608,10 +581,11 @@
     }
   }
 
+  // ===== الفيزياء =====
   function update(dt) {
     if (gameState !== STATE.PLAY || !square) return;
 
-    const wasOnGround  = square.onGround;
+    const wasOnGround = square.onGround;
     const hadLandTimer = landTimer > 0;
 
     if (landTimer > 0) landTimer -= dt;
@@ -622,15 +596,22 @@
     } else {
       square.vx *= FRICTION;
       if (Math.abs(square.vx) < 5) square.vx = 0;
+
       const prevX = square.x;
       square.x += square.vx * dt;
-      if (collideSides(prevX, square.y)) square.onGround = false;
-      if (!hasSupportUnderSquare())       square.onGround = false;
+
+      if (collideSides(prevX, square.y)) {
+        square.onGround = false;
+      }
+
+      if (!hasSupportUnderSquare()) {
+        square.onGround = false;
+      }
     }
 
     if (square.y < maxHeightReached) maxHeightReached = square.y;
-    const climbed = startY - square.y;
-    const newScore = Math.max(0, Math.floor(climbed / 10));
+    const climbed = (startY - square.y);
+    let newScore = Math.max(0, Math.floor(climbed / 10));
     if (newScore !== score) {
       if (Math.floor(newScore / 100) > Math.floor(score / 100)) playSound("milestone");
       score = newScore;
@@ -645,21 +626,26 @@
 
     ensureSteps();
 
-    const nowStable    = square.onGround && landTimer <= 0;
+    const nowStable = square.onGround && landTimer <= 0;
     const beforeStable = wasOnGround && !hadLandTimer;
-    if (nowStable !== beforeStable) { updateTicketBtn(); updateCashoutBtn(); }
+    if (nowStable !== beforeStable) {
+      updateTicketBtn();
+      updateCashoutBtn();
+    }
 
-    if (square.y - camY > H + 100) gameOver();
+    const sqScreenY = square.y - camY;
+    if (sqScreenY > H + 100) gameOver();
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.vy += 400 * dt;
-      p.x  += p.vx * dt; p.y += p.vy * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
   }
 
+  // ===== الرسم =====
   function draw() {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = "#6a6280";
@@ -670,7 +656,7 @@
     drawSquare();
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle   = p.color;
+      ctx.fillStyle = p.color;
       const px = p.x - camX, py = p.y - camY;
       ctx.fillRect(px - p.size/2, py - p.size/2, p.size, p.size);
     }
@@ -680,15 +666,18 @@
   function drawStairs() {
     ctx.fillStyle = "#443e57";
     for (const s of steps) {
-      const sx = s.x - camX, sy = s.top - camY;
-      if (sx > W + 50 || sx + s.w < -50 || sy > H + 50) continue;
-      const blockH = (H - sy) + 100;
-      if (blockH <= 0) continue;
-      ctx.fillRect(sx, sy, s.w + 1, blockH);
+      const sx = s.x - camX;
+      const sy = s.top - camY;
+      if (sx > W + 50 || sx + s.w < -50) continue;
+      if (sy > H + 50) continue;
+      const blockHeight = (H - sy) + 100;
+      if (blockHeight <= 0) continue;
+      ctx.fillRect(sx, sy, s.w + 1, blockHeight);
     }
     ctx.fillStyle = "rgba(255,255,255,0.06)";
     for (const s of steps) {
-      const sx = s.x - camX, sy = s.top - camY;
+      const sx = s.x - camX;
+      const sy = s.top - camY;
       if (sx > W + 50 || sx + s.w < -50 || sy > H + 50) continue;
       ctx.fillRect(sx, sy, s.w + 1, 3);
     }
@@ -698,33 +687,43 @@
     if (!square) return;
     let cx = square.x - camX + SQUARE_SIZE / 2;
     let cy = square.y - camY + SQUARE_SIZE / 2;
-    if (square._shake > 0) { cx += (Math.random() - 0.5) * 8; cy += (Math.random() - 0.5) * 8; }
+    if (square._shake > 0) {
+      cx += (Math.random() - 0.5) * 8;
+      cy += (Math.random() - 0.5) * 8;
+    }
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(square.angle);
     ctx.fillStyle = "rgba(0,0,0,0.2)";
-    roundRect(-SQUARE_SIZE/2 + 3, -SQUARE_SIZE/2 + 4, SQUARE_SIZE, SQUARE_SIZE, 6); ctx.fill();
+    roundRect(-SQUARE_SIZE/2 + 3, -SQUARE_SIZE/2 + 4, SQUARE_SIZE, SQUARE_SIZE, 6);
+    ctx.fill();
     ctx.fillStyle = "#f5f3fa";
-    roundRect(-SQUARE_SIZE/2, -SQUARE_SIZE/2, SQUARE_SIZE, SQUARE_SIZE, 6); ctx.fill();
+    roundRect(-SQUARE_SIZE/2, -SQUARE_SIZE/2, SQUARE_SIZE, SQUARE_SIZE, 6);
+    ctx.fill();
     ctx.fillStyle = "rgba(255,255,255,0.5)";
-    roundRect(-SQUARE_SIZE/2 + 5, -SQUARE_SIZE/2 + 5, SQUARE_SIZE - 10, 8, 4); ctx.fill();
+    roundRect(-SQUARE_SIZE/2 + 5, -SQUARE_SIZE/2 + 5, SQUARE_SIZE - 10, 8, 4);
+    ctx.fill();
     ctx.restore();
   }
 
   function drawDragIndicator() {
-    const dx = dragStart.x - dragCur.x, dy = dragStart.y - dragCur.y;
-    const dist = Math.hypot(dx, dy);
+    let dx = dragStart.x - dragCur.x;
+    let dy = dragStart.y - dragCur.y;
+    let dist = Math.hypot(dx, dy);
     if (dist < 8) return;
     const eff = Math.min(dist, MAX_DRAG) / MAX_DRAG;
-    const cx  = square.x - camX + SQUARE_SIZE / 2;
-    const cy  = square.y - camY + SQUARE_SIZE / 2;
-    const nx  = dx / dist, ny = dy / dist;
+    const cx = square.x - camX + SQUARE_SIZE / 2;
+    const cy = square.y - camY + SQUARE_SIZE / 2;
+    const nx = dx / dist, ny = dy / dist;
     const len = eff * 120;
 
     ctx.strokeStyle = `rgba(255,255,255,${0.5 + eff*0.5})`;
     ctx.lineWidth = 5; ctx.lineCap = "round";
     ctx.setLineDash([10, 8]);
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + nx * len, cy + ny * len); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + nx * len, cy + ny * len);
+    ctx.stroke();
     ctx.setLineDash([]);
 
     const ex = cx + nx * len, ey = cy + ny * len;
@@ -734,11 +733,14 @@
     ctx.moveTo(ex, ey);
     ctx.lineTo(ex - 14*Math.cos(ang - 0.4), ey - 14*Math.sin(ang - 0.4));
     ctx.lineTo(ex - 14*Math.cos(ang + 0.4), ey - 14*Math.sin(ang + 0.4));
-    ctx.closePath(); ctx.fill();
+    ctx.closePath();
+    ctx.fill();
 
     ctx.strokeStyle = `rgba(255,255,255,${0.3 + eff*0.4})`;
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 20 + eff * 20, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20 + eff * 20, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   function roundRect(x, y, w, h, r) {
@@ -752,6 +754,7 @@
     ctx.closePath();
   }
 
+  // ===== الصوت =====
   let audioCtx = null;
   function initAudio() {
     if (!audioCtx) {
@@ -802,14 +805,15 @@
     }
   }
 
-  const menuScreen    = document.getElementById("menuScreen");
+  // ===== الحالات والواجهات =====
+  const menuScreen = document.getElementById("menuScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
   const cashoutScreen = document.getElementById("cashoutScreen");
-  const pauseScreen   = document.getElementById("pauseScreen");
-  const hud           = document.getElementById("hud");
+  const pauseScreen = document.getElementById("pauseScreen");
+  const hud = document.getElementById("hud");
 
   function updateHUD() {
-    document.querySelector("#curScore .val").textContent  = score;
+    document.querySelector("#curScore .val").textContent = score;
     document.querySelector("#curScore .best").textContent = "أفضل: " + bestScore;
   }
   function showMenu() {
@@ -840,24 +844,32 @@
     gameState = STATE.OVER;
     playSound("over");
     bottomBtns.classList.add("hidden");
-    if (score > bestScore) { bestScore = score; localStorage.setItem("ascSquareBest", String(bestScore)); }
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem("ascSquareBest", String(bestScore));
+    }
     document.getElementById("finalScore").textContent = score;
-    document.getElementById("goBest").textContent     = "أفضل نتيجة: " + bestScore;
+    document.getElementById("goBest").textContent = "أفضل نتيجة: " + bestScore;
     gameOverScreen.classList.remove("hidden");
     hud.classList.add("hidden");
-    sendToFlutter('gameResult', { win: false, score: score });
+    // أخبر Flutter بنتيجة اللعبة
+    notifyFlutter('gameResult', { win: false, score: score });
   }
   function cashOut() {
     gameState = STATE.CASHOUT;
     playSound("cashout");
     bottomBtns.classList.add("hidden");
     spawnParticles(square.x + SQUARE_SIZE/2, square.y + SQUARE_SIZE/2, "#f6c453", 24);
-    if (score > bestScore) { bestScore = score; localStorage.setItem("ascSquareBest", String(bestScore)); }
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem("ascSquareBest", String(bestScore));
+    }
     document.getElementById("cashoutScore").textContent = score;
-    document.getElementById("cashoutBest").textContent  = "أفضل نتيجة: " + bestScore;
+    document.getElementById("cashoutBest").textContent = "أفضل نتيجة: " + bestScore;
     cashoutScreen.classList.remove("hidden");
     hud.classList.add("hidden");
-    sendToFlutter('cashout', { score: score });
+    // أخبر Flutter بعملية السحب
+    notifyFlutter('cashout', { score: score });
   }
   function pauseGame() {
     if (gameState !== STATE.PLAY) return;
@@ -874,14 +886,14 @@
     updateCashoutBtn();
   }
 
-  document.getElementById("playBtn").addEventListener("click",        startGame);
-  document.getElementById("retryBtn").addEventListener("click",       startGame);
-  document.getElementById("homeBtn").addEventListener("click",        showMenu);
+  document.getElementById("playBtn").addEventListener("click", startGame);
+  document.getElementById("retryBtn").addEventListener("click", startGame);
+  document.getElementById("homeBtn").addEventListener("click", showMenu);
   document.getElementById("cashoutRetryBtn").addEventListener("click", startGame);
-  document.getElementById("cashoutHomeBtn").addEventListener("click",  showMenu);
-  document.getElementById("pauseBtn").addEventListener("click",       pauseGame);
-  document.getElementById("resumeBtn").addEventListener("click",      resumeGame);
-  document.getElementById("quitBtn").addEventListener("click",        showMenu);
+  document.getElementById("cashoutHomeBtn").addEventListener("click", showMenu);
+  document.getElementById("pauseBtn").addEventListener("click", pauseGame);
+  document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+  document.getElementById("quitBtn").addEventListener("click", showMenu);
 
   let lastTime = performance.now();
   function loop(now) {
