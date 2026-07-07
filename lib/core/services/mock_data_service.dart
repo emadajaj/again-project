@@ -223,13 +223,13 @@ class MockDataService {
   static List<GameModel> get games => [
         GameModel(
           id: 'G-001',
-          nameAr: 'سلّم الكشف',
+          nameAr: 'الدجاجة القافزة',
           descriptionAr:
-              'اكشف البطاقات... كلما تقدّمت، كلما ارتفعت الجائزة — لكن الفقدان وارد!',
+              'اضغط في اللحظة المناسبة لتقفز فوق حفرة الأشواك — قفزة واحدة تحدد مصيرك!',
           mode: 'risk_escalation',
           ticketCost: 1,
-          emoji: '🪜',
-          gradientColors: [0xFF131936, 0xFF242D5A],
+          emoji: '🐔',
+          gradientColors: [0xFF1a1a2e, 0xFF16213e],
           topPlayer: TopPlayer(
             playerName: 'م***د',
             score: 5,
@@ -371,7 +371,7 @@ class MockDataService {
       TicketTransaction(
         id: 'TX-006',
         storeId: 'G-001',
-        storeName: 'سلّم الكشف',
+        storeName: 'الدجاجة القافزة',
         storeCategory: 'game',
         ticketsChange: -1,
         timestamp: now.subtract(const Duration(days: 3)),

@@ -7,7 +7,7 @@ import '../../../../shared/models/game_model.dart';
 import '../../../../shared/providers/ticket_provider.dart';
 import '../../../../shared/providers/game_provider.dart';
 import '../widgets/top_player_banner.dart';
-import 'reveal_ladder_screen.dart';
+import 'jumping_chicken_screen.dart';
 import 'scratch_card_screen.dart';
 import 'morning_wheel_screen.dart';
 import 'crowd_race_screen.dart';
@@ -113,7 +113,7 @@ class GameScreenShell extends ConsumerWidget {
   Widget _buildGameContent(GameModel game) {
     switch (game.id) {
       case 'G-001':
-        return RevealLadderScreen(game: game);
+        return JumpingChickenScreenWrapper(game: game);
       case 'G-002':
         return ScratchCardScreen(game: game);
       case 'G-003':
