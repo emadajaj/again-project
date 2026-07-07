@@ -7,7 +7,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/models/game_model.dart';
 import '../../../../shared/providers/ticket_provider.dart';
 
-/// ─── Wrapper يحمّل HTML من assets ثم يمرره للـ WebView ───────────────────
 class AscendingSquareScreenWrapper extends ConsumerStatefulWidget {
   final GameModel game;
   const AscendingSquareScreenWrapper({super.key, required this.game});
@@ -40,21 +39,15 @@ class _AscendingSquareScreenWrapperState
       final type = data['type'] as String?;
 
       if (type == 'spendTicket') {
-        // JS فعّل ticketArmed مباشرة — نخصم من Flutter في الخلفية
-        // إذا فشل: نستدعي window.notifyNoTickets() لإلغاء التفعيل
         final amount = (data['amount'] as num?)?.toInt() ?? 1;
         final ok = ref
             .read(ticketProvider.notifier)
             .spendTickets(amount, widget.game.nameAr);
         if (!ok) {
-          // رصيد غير كافٍ: أخبر JS ليُلغي ticketArmed ويعرض التنبيه
-          _webCtrl?.evaluateJavascript(
-              source: 'window.notifyNoTickets();');
+          _webCtrl?.evaluateJavascript(source: 'window.notifyNoTickets();');
           _showSnack('رصيد التيكتات غير كافٍ! 🎟️');
         }
-        // عند النجاح: لا نرسل شيئاً — اللعبة سبق فعّلت ticketArmed
       } else if (type == 'cashout') {
-        // اللاعب سحب نقاطه بأمان
         final score = (data['score'] as num?)?.toInt() ?? 0;
         if (score > 0) _showSnack('💰 أحسنت! سحبت $score نقطة بأمان');
       } else if (type == 'gameResult') {
@@ -76,8 +69,8 @@ class _AscendingSquareScreenWrapperState
         ),
         backgroundColor: AppColors.navy,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12)),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -85,17 +78,6 @@ class _AscendingSquareScreenWrapperState
 
   @override
   Widget build(BuildContext context) {
-    // نراقب الرصيد — نُحدّث JS عند كل تغيير
-    final ticketState = ref.watch(ticketProvider);
-
-    // عند تغيير الرصيد: أخبر الـ HTML (اختياري)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _webCtrl?.evaluateJavascript(
-        source:
-            'if(typeof window.onFlutterTicketUpdate==="function") window.onFlutterTicketUpdate(${ticketState.balance});',
-      );
-    });
-
     if (_htmlContent == null) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.lime),
@@ -103,10 +85,14 @@ class _AscendingSquareScreenWrapperState
     }
 
     return InAppWebView(
+      // ✅ نفس نمط لعبة الدجاجة الشغّالة: initialData + baseUrl
       initialData: InAppWebViewInitialData(
         data: _htmlContent!,
         mimeType: 'text/html',
         encoding: 'utf-8',
+        // ✅ baseUrl يعطي WebView سياقاً صحيحاً لحساب الأبعاد
+        baseUrl: WebUri(
+            'file:///android_asset/flutter_assets/assets/games/'),
       ),
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
@@ -126,17 +112,12 @@ class _AscendingSquareScreenWrapperState
         );
       },
       onLoadStop: (ctrl, url) {
-        // حقن bridge بعد التحميل
         ctrl.evaluateJavascript(source: '''
           window.AgainBridge = {
             postMessage: function(msg) {
               window.flutter_inappwebview.callHandler('AgainBridge', msg);
             }
           };
-          // أرسل الرصيد الحالي للصفحة
-          if(typeof window.onFlutterTicketUpdate === "function") {
-            window.onFlutterTicketUpdate(${ticketState.balance});
-          }
         ''');
       },
     );
